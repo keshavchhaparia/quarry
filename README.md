@@ -520,3 +520,8 @@ Validated end to end; these are the remaining hardening items for real scale:
 - ✅ **Stale-job reclaim** (`reclaim()` steals expired leases via Lua CAS and re-queues; safe because handlers are idempotent on `PIPELINE_VERSION` / `config_hash`)
 
 None require an API change.
+
+
+## Rights
+
+© 2026 Keshav Chhaparia. All rights reserved. This code is shared publicly for review only. No permission is granted to use, copy, modify, or distribute it.
