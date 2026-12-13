@@ -1,4 +1,5 @@
 # Quarry
+Technical report: https://keshavchhaparia.in/quarry
 
 A self-hosted retrieval service for voice agents: upload documents, build **configurable
 indexes** over them, and get the passages that answer a question back in tens of
