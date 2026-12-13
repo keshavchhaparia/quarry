@@ -92,7 +92,7 @@ by an LLM against the verified answers. The manual and its questions are private
 this repository: the evaluation scripts take your own golden set
 (`eval/goldensets/golden.jsonl`, one `{"id", "q", "a"}` per line). Experiments are factorial (enrichment x keyword
 weight x k) and compared at matched context length, because more context alone raises
-scores. The scripts are in `eval/` and `scripts/compare-indexes.py`.
+scores. The scripts are in `eval/` and `scripts/compare-indexes.py`; the ablations behind the defaults are in [`experiments/`](experiments/).
 
 ## Measured results
 
@@ -491,6 +491,39 @@ These are measured, not assumed, with the method above.
   than dense-only on BEIR FiQA. The right weight is a property of the corpus.
 - **OCR off unless needed.** Byte-identical output at 7.4 s vs 16.6 s on a text-layer PDF.
 - **Pool connections, with health checks.** Cold connect: 32 ms internal, 571 ms external.
+
+## What was tried across eight corpora
+
+The decisions above were first made on one manual, then rechecked on eight corpora of different
+kinds: two real payment-terminal knowledge bases, the same manual with its figures described, a
+fictional support KB, and four generated companies' KBs, each in its own document style. A choice
+is judged on the average and on the worst corpus, so no single knowledge base decides it. The
+code and aggregate results are in [`experiments/`](experiments/).
+
+- **More corpora changed the winner.** On two corpora BM25 alone won clearly. Across all of them
+  it came last (0.686 against 0.804 for dense), because it fails on paraphrase ("get my money
+  back" against "refund").
+- **Equal-ish fusion hurts on average** (0.791 against 0.804 for dense alone), which is why the
+  keyword weight is low and set per index.
+- **A small embedder is enough.** bge-small scored 0.798 against gte-base's 0.804, with a better
+  worst case, at an eighth of the query latency.
+- **Rejected:** learned sparse search (SPLADE alone 0.777; fused with dense it only matched dense),
+  MMR diversity (0.777: near-duplicate chunks are usually the answer repeated) and, on a
+  structured manual, LLM contextual summaries (below plain headings).
+- **A reranker is the one stage that clearly helps**: bge-reranker-base over the top 10 lifted the
+  average from 0.79 to 0.85 and the worst corpus from 0.63 to 0.73. It costs seconds per query on
+  CPU (1.4 s at best on the deployment's hardware), so it belongs on a GPU host, never in a voice
+  turn on CPU.
+- **Chunking: raise k, don't change the chunker.** Recursive 200-token chunks with the heading
+  path scored best at 3 hits (0.787). The only variant that beat them, parent-child by size
+  (0.820), did it by returning 1.8x the text; the same chunks at k=5 scored 0.833 for a similar
+  budget.
+- **Figures go inline.** Describing each figure with a vision model at parse time lifted manual
+  questions from 0.673 to 0.725. Kept as separate chunks the descriptions scored 0.643: a
+  figure-only chunk matches a diagram question's words and carries no answer.
+- **An idle service is slow on its first query.** After 15-30 s with no traffic, embedding one
+  query went from about 56 ms to 230-1,000 ms on a Linux CPU host. A low-traffic voice service
+  pays this on its first query after a pause.
 
 ## Gotchas worth not rediscovering
 

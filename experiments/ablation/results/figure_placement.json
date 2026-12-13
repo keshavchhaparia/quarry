@@ -1,0 +1,26 @@
+{
+ "bge-small/manual-a": {
+  "suff@3": 0.673,
+  "partial+@3": 0.901
+ },
+ "bge-small/manual-a-fig": {
+  "suff@3": 0.725,
+  "partial+@3": 0.918
+ },
+ "bge-small/manual-a-figsep": {
+  "suff@3": 0.643,
+  "partial+@3": 0.889
+ },
+ "gte/manual-a": {
+  "suff@3": 0.643,
+  "partial+@3": 0.942
+ },
+ "gte/manual-a-fig": {
+  "suff@3": 0.725,
+  "partial+@3": 0.924
+ },
+ "gte/manual-a-figsep": {
+  "suff@3": 0.591,
+  "partial+@3": 0.865
+ }
+}

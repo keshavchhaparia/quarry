@@ -1,0 +1,178 @@
+{
+ "off": {
+  "idle_s": 30.0,
+  "trials": 8,
+  "warm": {
+   "embed": {
+    "p50": 28.0,
+    "max": 36.1,
+    "mean": 28.2
+   },
+   "total": {
+    "p50": 33.4,
+    "max": 40.0,
+    "mean": 32.8
+   },
+   "client": {
+    "p50": 37.1,
+    "max": 43.9,
+    "mean": 36.6
+   }
+  },
+  "after_idle": {
+   "embed": {
+    "p50": 38.9,
+    "max": 41.4,
+    "mean": 38.5
+   },
+   "total": {
+    "p50": 45.8,
+    "max": 47.7,
+    "mean": 44.6
+   },
+   "client": {
+    "p50": 56.0,
+    "max": 70.3,
+    "mean": 55.8
+   }
+  },
+  "rows": [
+   {
+    "embed": 35.84,
+    "query": 4.8,
+    "total": 40.64,
+    "client": 49.6
+   },
+   {
+    "embed": 37.99,
+    "query": 6.1,
+    "total": 44.09,
+    "client": 55.7
+   },
+   {
+    "embed": 33.73,
+    "query": 5.39,
+    "total": 39.12,
+    "client": 45.7
+   },
+   {
+    "embed": 39.11,
+    "query": 6.75,
+    "total": 45.86,
+    "client": 55.9
+   },
+   {
+    "embed": 41.44,
+    "query": 5.07,
+    "total": 46.51,
+    "client": 56.5
+   },
+   {
+    "embed": 41.36,
+    "query": 5.81,
+    "total": 47.17,
+    "client": 56.8
+   },
+   {
+    "embed": 38.67,
+    "query": 7.03,
+    "total": 45.7,
+    "client": 56.0
+   },
+   {
+    "embed": 39.82,
+    "query": 7.89,
+    "total": 47.71,
+    "client": 70.3
+   }
+  ]
+ },
+ "on": {
+  "idle_s": 30.0,
+  "trials": 8,
+  "warm": {
+   "embed": {
+    "p50": 26.4,
+    "max": 33.1,
+    "mean": 26.8
+   },
+   "total": {
+    "p50": 31.1,
+    "max": 48.8,
+    "mean": 32.5
+   },
+   "client": {
+    "p50": 34.0,
+    "max": 51.8,
+    "mean": 35.8
+   }
+  },
+  "after_idle": {
+   "embed": {
+    "p50": 32.1,
+    "max": 39.4,
+    "mean": 33.0
+   },
+   "total": {
+    "p50": 40.5,
+    "max": 45.1,
+    "mean": 40.3
+   },
+   "client": {
+    "p50": 51.3,
+    "max": 60.1,
+    "mean": 51.5
+   }
+  },
+  "rows": [
+   {
+    "embed": 32.41,
+    "query": 7.18,
+    "total": 39.59,
+    "client": 50.8
+   },
+   {
+    "embed": 35.2,
+    "query": 6.18,
+    "total": 41.38,
+    "client": 51.8
+   },
+   {
+    "embed": 31.83,
+    "query": 5.01,
+    "total": 36.84,
+    "client": 46.3
+   },
+   {
+    "embed": 30.15,
+    "query": 8.53,
+    "total": 38.68,
+    "client": 48.4
+   },
+   {
+    "embed": 39.43,
+    "query": 4.7,
+    "total": 44.13,
+    "client": 54.7
+   },
+   {
+    "embed": 35.83,
+    "query": 9.3,
+    "total": 45.13,
+    "client": 60.1
+   },
+   {
+    "embed": 28.44,
+    "query": 4.54,
+    "total": 32.98,
+    "client": 44.0
+   },
+   {
+    "embed": 30.67,
+    "query": 12.87,
+    "total": 43.54,
+    "client": 55.8
+   }
+  ]
+ }
+}

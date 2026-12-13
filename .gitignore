@@ -18,3 +18,9 @@ eval/baselines/
 eval/goldensets/
 eval/extract_baselines.py
 eval/grade_baseline.py
+
+# Experiments: corpora, private source documents and judge caches are generated or private; results/ is published
+experiments/ablation/corpora/
+experiments/ablation/data/
+experiments/ablation/results/*cache*.json
+experiments/ablation/results/*.log

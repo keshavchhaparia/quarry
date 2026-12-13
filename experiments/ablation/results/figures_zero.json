@@ -1,0 +1,52 @@
+{
+ "figures": {
+  "fast/manual-a/@3": {
+   "suff": 0.725,
+   "partial+": 0.959
+  },
+  "fast/manual-a/@5": {
+   "suff": 0.789,
+   "partial+": 0.947
+  },
+  "rr10/manual-a/@3": {
+   "suff": 0.784,
+   "partial+": 0.953
+  },
+  "rr10/manual-a/@5": {
+   "suff": 0.795,
+   "partial+": 0.965
+  },
+  "fast/manual-a-fig/@3": {
+   "suff": 0.789,
+   "partial+": 0.953
+  },
+  "fast/manual-a-fig/@5": {
+   "suff": 0.83,
+   "partial+": 0.959
+  },
+  "rr10/manual-a-fig/@3": {
+   "suff": 0.772,
+   "partial+": 0.977
+  },
+  "rr10/manual-a-fig/@5": {
+   "suff": 0.865,
+   "partial+": 0.988
+  },
+  "fast/manual-a-figz/@3": {
+   "suff": 0.772,
+   "partial+": 0.959
+  },
+  "fast/manual-a-figz/@5": {
+   "suff": 0.836,
+   "partial+": 0.988
+  },
+  "rr10/manual-a-figz/@3": {
+   "suff": 0.813,
+   "partial+": 0.971
+  },
+  "rr10/manual-a-figz/@5": {
+   "suff": 0.825,
+   "partial+": 0.982
+  }
+ }
+}

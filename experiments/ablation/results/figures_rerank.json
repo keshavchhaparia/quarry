@@ -1,0 +1,123 @@
+{
+ "figures": {
+  "fast/manual-a/@3": {
+   "suff": 0.731,
+   "partial+": 0.965
+  },
+  "fast/manual-a/@5": {
+   "suff": 0.789,
+   "partial+": 0.947
+  },
+  "rr10/manual-a/@3": {
+   "suff": 0.778,
+   "partial+": 0.947
+  },
+  "rr10/manual-a/@5": {
+   "suff": 0.789,
+   "partial+": 0.965
+  },
+  "rr20/manual-a/@3": {
+   "suff": 0.772,
+   "partial+": 0.953
+  },
+  "rr20/manual-a/@5": {
+   "suff": 0.807,
+   "partial+": 0.971
+  },
+  "fast/manual-a-fig/@3": {
+   "suff": 0.778,
+   "partial+": 0.953
+  },
+  "fast/manual-a-fig/@5": {
+   "suff": 0.848,
+   "partial+": 0.959
+  },
+  "rr10/manual-a-fig/@3": {
+   "suff": 0.789,
+   "partial+": 0.977
+  },
+  "rr10/manual-a-fig/@5": {
+   "suff": 0.865,
+   "partial+": 0.988
+  },
+  "rr20/manual-a-fig/@3": {
+   "suff": 0.795,
+   "partial+": 0.965
+  },
+  "rr20/manual-a-fig/@5": {
+   "suff": 0.83,
+   "partial+": 0.982
+  },
+  "fast/manual-a-figsep/@3": {
+   "suff": 0.708,
+   "partial+": 0.953
+  },
+  "fast/manual-a-figsep/@5": {
+   "suff": 0.772,
+   "partial+": 0.959
+  },
+  "rr10/manual-a-figsep/@3": {
+   "suff": 0.778,
+   "partial+": 0.965
+  },
+  "rr10/manual-a-figsep/@5": {
+   "suff": 0.836,
+   "partial+": 0.977
+  },
+  "rr20/manual-a-figsep/@3": {
+   "suff": 0.766,
+   "partial+": 0.965
+  },
+  "rr20/manual-a-figsep/@5": {
+   "suff": 0.83,
+   "partial+": 0.982
+  }
+ },
+ "pools": {
+  "manual-a": {
+   "fast": 0.731,
+   "rr10": 0.778,
+   "rr20": 0.772
+  },
+  "ac": {
+   "fast": 0.947,
+   "rr10": 0.961,
+   "rr20": 0.947
+  },
+  "manual-b": {
+   "fast": 0.634,
+   "rr10": 0.732,
+   "rr20": 0.732
+  },
+  "syn-saas": {
+   "fast": 0.838,
+   "rr10": 0.838,
+   "rr20": 0.824
+  },
+  "syn-isp": {
+   "fast": 0.725,
+   "rr10": 0.841,
+   "rr20": 0.841
+  },
+  "syn-clinic": {
+   "fast": 0.897,
+   "rr10": 0.956,
+   "rr20": 0.912
+  },
+  "syn-retail": {
+   "fast": 0.762,
+   "rr10": 0.841,
+   "rr20": 0.873
+  },
+  "macro": {
+   "fast": 0.791,
+   "rr10": 0.85,
+   "rr20": 0.843
+  },
+  "worst": {
+   "fast": 0.634,
+   "rr10": 0.732,
+   "rr20": 0.732
+  }
+ }
+}
