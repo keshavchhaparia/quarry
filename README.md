@@ -506,22 +506,6 @@ These are measured, not assumed, with the method above.
 - **redis-py `socket_timeout` must exceed the blocking-pop timeout**, or the worker dies on
   an idle queue.
 
-## Remaining work
-
-Validated end to end; these are the remaining hardening items for real scale:
-
-1. **Concurrency within a worker** (currently strictly serial via `QUARRY_INGEST_CONCURRENCY=1`)
-2. **Fan the index build out per document** (today it is one opaque job for the whole collection)
-3. **Progress granularity** (`documents_done / total` — currently no per-document progress reporting)
-4. **Fair queueing**, so one tenant's bulk upload cannot starve another
-
-**Already implemented:**
-- ✅ **Retry with exponential backoff** (`fail_or_retry()` implements `delay = min(2 ** attempts, 300)`)
-- ✅ **Stale-job reclaim** (`reclaim()` steals expired leases via Lua CAS and re-queues; safe because handlers are idempotent on `PIPELINE_VERSION` / `config_hash`)
-
-None require an API change.
-
-
 ## Rights
 
 © 2026 Keshav Chhaparia. All rights reserved. This code is shared publicly for review only. No permission is granted to use, copy, modify, or distribute it.
