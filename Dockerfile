@@ -1,0 +1,46 @@
+# Single image, two roles. `query-api` and `ingest-worker` run the SAME image with
+# different start commands — they must never diverge, because an index built by the
+# worker is only readable by an API running identical chunker/embedder code.
+FROM python:3.11-slim
+
+# libgomp: OpenMP runtime torch needs. curl: container healthcheck.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libgomp1 curl \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Cap the thread pool at the IMAGE level too, not only in code.
+#
+# torch sizes its pool from the HOST's core count, which inside a container is a lie.
+# Measured on Railway (host reported 48 cores): the default spawned 48 threads into a
+# small cgroup and a single embed took 1,796 ms. Capped to 8 it took 31 ms — 58x, and
+# the entire difference between failing a 100 ms latency budget by 20x and passing it.
+# quarry/adapters/embedders/sentence_transformer.py also sets this from the cgroup quota;
+# belt and braces, because getting it wrong is silent and catastrophic.
+ENV OMP_NUM_THREADS=8 \
+    MKL_NUM_THREADS=8 \
+    TOKENIZERS_PARALLELISM=false \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    HF_HOME=/models
+
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Bake the default embedder into the image. Without this, the first query after every
+# deploy pays a 4-8 second model download — measured, and it lands on a real caller.
+ARG PRELOAD_EMBEDDER=thenlper/gte-base
+RUN python -c "from sentence_transformers import SentenceTransformer as S; S('${PRELOAD_EMBEDDER}')"
+
+COPY quarry ./quarry
+COPY migrations ./migrations
+COPY scripts/start.sh ./scripts/start.sh
+
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=10s --start-period=90s --retries=3 \
+    CMD curl -fsS http://localhost:8080/health || exit 1
+
+# Role is chosen by QUARRY_ROLE inside start.sh, NOT by a per-service start command.
+# See scripts/start.sh for why.
+CMD ["sh", "scripts/start.sh"]

@@ -1,0 +1,31 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install \
+            "fastapi>=0.115" "uvicorn[standard]>=0.32" "pydantic>=2.9" "pydantic-settings>=2.6" \
+            "psycopg[binary,pool]>=3.2" "redis>=5.2" "python-multipart>=0.0.12" \
+            "numpy>=1.26" "httpx>=0.28" "pytest>=8.3" "pytest-asyncio>=0.24" \
+            "boto3>=1.35"
+      - name: Run pytest
+        env:
+          QUARRY_ENV: test
+          QUARRY_PROFILE: local
+          QUARRY_API_TOKENS: test-token
+          QUARRY_ANSWER_TOKEN: answer-test
+          QUARRY_EMBED_WARM_ON_BOOT: "false"
+        run: PYTHONPATH=. pytest -q

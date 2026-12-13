@@ -1,0 +1,117 @@
+"""The retrieval SQL against a real Postgres + pgvector.
+
+Skipped unless QUARRY_TEST_DATABASE_URL is set, and refuses any non-local host: the
+developer .env points QUARRY_DATABASE_URL at production, and this test writes rows.
+
+    docker run -d --rm --name quarry-pg -e POSTGRES_PASSWORD=test -e POSTGRES_DB=quarry \
+        -p 127.0.0.1:55499:5432 pgvector/pgvector:pg16
+    QUARRY_TEST_DATABASE_URL=postgresql://postgres:test@127.0.0.1:55499/quarry pytest
+"""
+from __future__ import annotations
+
+import os
+import uuid
+from pathlib import Path
+from urllib.parse import urlparse
+
+import numpy as np
+import pytest
+
+URL = os.environ.get("QUARRY_TEST_DATABASE_URL", "")
+pytestmark = pytest.mark.skipif(not URL, reason="QUARRY_TEST_DATABASE_URL not set")
+
+DIM = 768
+
+
+def _unit(*axes: int) -> np.ndarray:
+    v = np.zeros(DIM, dtype=np.float32)
+    v[list(axes)] = 1.0
+    return v / np.linalg.norm(v)
+
+
+def _lit(v: np.ndarray) -> str:
+    return "[" + ",".join(f"{x:.6f}" for x in v) + "]"
+
+
+@pytest.fixture
+def index_id(monkeypatch):
+    assert urlparse(URL).hostname in ("localhost", "127.0.0.1", "::1"), \
+        "QUARRY_TEST_DATABASE_URL must point at a local database"
+    monkeypatch.setenv("QUARRY_DATABASE_URL", URL)
+
+    import psycopg
+    from quarry import db
+    from quarry.config import settings
+
+    settings.cache_clear()
+    db.close_pool()
+
+    migrations = Path(__file__).resolve().parent.parent / "migrations"
+    with psycopg.connect(URL, autocommit=True) as c:
+        for sql in sorted(migrations.glob("*.sql")):
+            c.execute(sql.read_text())
+
+        col, doc, idx = (str(uuid.uuid4()) for _ in range(3))
+        c.execute("SET search_path TO quarry, public")
+        c.execute("INSERT INTO collections (id, name, slug) VALUES (%s, 't', %s)", (col, col))
+        c.execute("INSERT INTO documents (id, collection_id, filename, sha256, storage_uri) "
+                  "VALUES (%s, %s, 'd', %s, 'x')", (doc, col, doc))
+        c.execute("INSERT INTO indexes (id, collection_id, config, config_hash, embedder_name, "
+                  "embedding_dim, status) VALUES (%s, %s, '{}', %s, 'test', %s, 'ready')",
+                  (idx, col, idx, DIM))
+        # The query vector is axis 0, so each chunk's cosine is known exactly.
+        rows = [
+            ("exact match", _unit(0)),                   # similarity 1.0
+            ("half match", _unit(0, 1)),                 # similarity ~0.7071
+            ("unrelated zebra", _unit(2)),               # similarity 0.0, keyword hit
+        ]
+        for content, vec in rows:
+            cid = c.execute("INSERT INTO chunks (index_id, document_id, content) "
+                            "VALUES (%s, %s, %s) RETURNING id",
+                            (idx, doc, content)).fetchone()[0]
+            c.execute(f"INSERT INTO chunk_vectors_{DIM} (chunk_id, index_id, embedding) "
+                      "VALUES (%s, %s, %s::vector)", (cid, idx, _lit(vec)))
+    yield idx
+
+    db.close_pool()
+    with psycopg.connect(URL, autocommit=True) as c:
+        c.execute("DELETE FROM quarry.indexes WHERE id = %s", (idx,))
+    settings.cache_clear()
+
+
+def _retrieve(index_id: str, **kw):
+    from quarry.retrieval import query as qmod
+    return qmod.retrieve(index_id=index_id, embedding_dim=DIM, query_text=kw.pop("q", "match"),
+                         query_vector=_unit(0), expand_parents=False, **kw)[0]
+
+
+def test_similarity_is_the_dense_cosine(index_id):
+    hits = _retrieve(index_id, k=3, hybrid_weight=0.0)
+    by_content = {h.content: h.similarity for h in hits}
+    assert by_content["exact match"] == pytest.approx(1.0, abs=1e-4)
+    assert by_content["half match"] == pytest.approx(0.7071, abs=1e-3)
+    assert by_content["unrelated zebra"] == pytest.approx(0.0, abs=1e-4)
+
+
+def test_ranking_and_score_unchanged(index_id):
+    # Fusion still uses rank only: rank r scores 1/(60 + r), and similarity
+    # follows the vector rank.
+    hits = _retrieve(index_id, k=3, hybrid_weight=0.0)
+    assert [h.vector_rank for h in hits] == [1, 2, 3]
+    assert [h.score for h in hits] == pytest.approx([1 / 61, 1 / 62, 1 / 63])
+    assert [h.similarity for h in hits] == sorted([h.similarity for h in hits], reverse=True)
+
+
+def test_keyword_only_hit_has_no_similarity(index_id):
+    # candidates=1 keeps only the exact match in the dense set; "zebra" arrives by
+    # keyword alone and never had a distance computed.
+    hits = _retrieve(index_id, k=3, candidates=1, hybrid_weight=1.0, q="zebra")
+    by_content = {h.content: h for h in hits}
+    assert by_content["unrelated zebra"].vector_rank is None
+    assert by_content["unrelated zebra"].similarity is None
+    assert by_content["exact match"].similarity == pytest.approx(1.0, abs=1e-4)
+
+
+def test_mmr_path_carries_similarity(index_id):
+    hits = _retrieve(index_id, k=2, mmr_lambda=0.5, hybrid_weight=0.0)
+    assert hits and all(h.similarity is not None for h in hits)

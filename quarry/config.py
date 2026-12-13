@@ -1,0 +1,142 @@
+"""Runtime configuration. Everything is env-driven; nothing is hard-coded per environment."""
+from __future__ import annotations
+
+import os
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_LOCAL_ENV_NAMES = frozenset({"development", "dev", "local", "test"})
+_PROD_ENV_NAMES = frozenset({"prod", "production"})
+_FORBIDDEN_PROD_TOKENS = frozenset({"", "dev-token"})
+
+
+def _raw_env_name() -> str:
+    """Prefer QUARRY_ENV, then platform env vars.
+
+    Fail closed: unset defaults to production so missing Railway vars cannot unlock
+    local storage / weak tokens (Needle: development default was theater).
+    """
+    for key in ("QUARRY_ENV", "RAILWAY_ENVIRONMENT", "ENV", "ENVIRONMENT"):
+        v = (os.environ.get(key) or "").strip()
+        if v:
+            return v
+    return "production"
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="QUARRY_", env_file=".env", extra="ignore")
+
+    # database
+    database_url: str = "postgresql://localhost:5432/quarry"
+    db_schema: str = "quarry"
+    db_pool_size: int = 10
+
+    # redis / queue
+    redis_url: str = "redis://localhost:6379/0"
+    queue_name: str = "quarry:jobs"
+    queue_visibility_timeout_s: int = 1800
+    queue_max_attempts: int = 5
+
+    # object storage — local is DEV/single-process only; prod uses postgres (shared).
+    storage_backend: str = "local"
+    storage_local_path: str = "./.data/objects"
+    s3_bucket: str = ""
+    s3_endpoint: str = ""
+    s3_region: str = ""
+
+    # embedding
+    default_embedder: str = "gte-base"
+    embed_batch_window_ms: int = 10
+    embed_max_batch: int = 32
+    embed_warm_on_boot: bool = True
+
+    # ingestion
+    ingest_embed_batch: int = 64
+    ingest_concurrency: int = 1
+
+    # api — empty by default; set QUARRY_API_TOKENS explicitly outside local profile.
+    api_tokens: str = ""
+    # Required outside local for /answer (voice platforms' custom actions cannot send Authorization headers).
+    answer_token: str = ""
+    default_kb_id: str = ""
+    log_level: str = "INFO"
+
+    # Explicit env override; if unset we fall back to platform env vars via resolved_env.
+    env: str = ""
+    # Optional explicit profile: "local" forces local-dev rules even on a named env.
+    profile: str = ""
+
+    # readiness embedder probe cache (seconds)
+    ready_embedder_cache_s: int = 45
+
+    @property
+    def token_set(self) -> set[str]:
+        return {t.strip() for t in self.api_tokens.split(",") if t.strip()}
+
+    @property
+    def resolved_env(self) -> str:
+        return (self.env or _raw_env_name()).strip().lower()
+
+    @property
+    def is_local_profile(self) -> bool:
+        """True only for an *explicit* local unlock — never via unset defaults.
+
+        Needle: only QUARRY_ENV=local or QUARRY_PROFILE=local unlocks weak modes.
+        development/dev/test names alone are NOT enough (unset→development was a fail-open).
+        """
+        if (self.profile or "").strip().lower() == "local":
+            return True
+        return self.resolved_env == "local"
+
+    @property
+    def is_prod(self) -> bool:
+        return self.resolved_env in _PROD_ENV_NAMES
+
+    def validate_for_boot(self, role: str) -> None:
+        """Refuse unsafe defaults outside the local profile. Call from api/worker entrypoints.
+
+        role has no default — callers must pass api|worker explicitly.
+        """
+        role_n = (role or "").strip().lower()
+        if role_n not in {"api", "worker"}:
+            raise SystemExit(
+                "QUARRY_ROLE / boot role must be 'api' or 'worker' "
+                f"(got {role!r}; no default — unset worker used to become a second API)."
+            )
+
+        railway_env = (os.environ.get("RAILWAY_ENVIRONMENT") or "").strip()
+        if railway_env and self.is_local_profile:
+            raise SystemExit(
+                f"QUARRY_ENV/PROFILE=local is forbidden when RAILWAY_ENVIRONMENT={railway_env!r} "
+                "is set."
+            )
+
+        if self.is_local_profile:
+            return
+
+        backend = (self.storage_backend or "").strip().lower()
+        if backend not in {"postgres", "s3"}:
+            raise SystemExit(
+                f"Refusing to boot outside local profile with QUARRY_STORAGE_BACKEND={self.storage_backend!r} "
+                "(must be postgres or s3 — local/unknown/typo would be ephemeral and unshared). "
+                "For single-process local dev set QUARRY_ENV=local or QUARRY_PROFILE=local."
+            )
+
+        if role_n == "api":
+            tokens = self.token_set
+            if not tokens or tokens & _FORBIDDEN_PROD_TOKENS or "dev-token" in tokens:
+                raise SystemExit(
+                    "Refusing to boot API outside local profile: QUARRY_API_TOKENS must be "
+                    "set to a non-empty value that is not 'dev-token'."
+                )
+            if not (self.answer_token or "").strip():
+                raise SystemExit(
+                    "Refusing to boot API outside local profile: QUARRY_ANSWER_TOKEN must be set "
+                    "(required for /answer)."
+                )
+
+
+@lru_cache
+def settings() -> Settings:
+    return Settings()

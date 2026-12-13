@@ -1,0 +1,20 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.data/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+.env.railway
+
+# vellum review sessions (local review surface, not source)
+.vellum/
+
+# Evaluation data and benchmarks built on private documents and a vendor's export: kept locally, never
+# published. Bring your own golden set (eval/goldensets/<name>.jsonl, see eval/run_factorial.py).
+deploy-eval/
+eval/baselines/
+eval/goldensets/
+eval/extract_baselines.py
+eval/grade_baseline.py

@@ -1,0 +1,522 @@
+# Quarry
+
+A self-hosted retrieval service for voice agents: upload documents, build **configurable
+indexes** over them, and get the passages that answer a question back in tens of
+milliseconds. API-only, no frontend.
+
+Consumers reference a `kb_id` and get back chunks. Parsers, chunkers, enrichers and
+embedders are swappable **adapters chosen per knowledge base**, because no single strategy
+is right for every corpus. Every choice in the default pipeline was measured against the
+alternatives, and the measurements are summarised below.
+
+## Why a voice agent needs its own retrieval
+
+A caller notices a pause of more than about a second, and speech-to-text, the language
+model and the voice already use most of that. Retrieval gets roughly 100 ms. That budget
+rules out the usual tools:
+
+- **A hosted embedding API** costs ~115 ms per query on its own, plus someone else's p95,
+  rate limits and outages. Quarry embeds in-process in ~10-35 ms.
+- **A reranker** costs 330 ms for 10 candidates on CPU. Quarry does without one and
+  spends the effort on indexing instead.
+- **An approximate-nearest-neighbour index** is slower and less exact than a plain scan
+  once a query is filtered to one knowledge base of a few hundred chunks.
+
+Callers also ask about exact strings (an error code, a model number, a menu name) that
+embeddings blur, so dense search alone is not enough.
+
+## The one idea
+
+**Documents and indexes are separate.**
+
+A document is uploaded once. An **index** is one materialised configuration over a
+collection's documents — a specific parser, chunker, embedder and retrieval config. A
+collection holds **many** indexes, exactly one of which is **active**; `kb_id` resolves
+through it.
+
+That split buys three things that are otherwise impossible:
+
+- **A/B experiments** — build two indexes over the same documents, query each directly
+- **Zero-downtime migration** — build the new index alongside the old, verify, then swap
+- **Per-KB strategy** — a scanned PDF manual and a Q&A text dump want different chunkers
+
+## How a document becomes searchable
+
+| Stage | What happens | Why |
+|---|---|---|
+| **Parse** | Docling (layout-aware, local models) for PDFs and office files, cheap parsers for markdown, text and HTML. OCR only on pages without a text layer | Naive PDF extraction kept 44-62% less of the real text and left navigation boilerplate in every chunk. Always-on OCR cost 2.2x the time for byte-identical output |
+| **Chunk** | Recursive, structure-aware or fixed chunkers, packed to a target size. Each chunk keeps the heading path of its section | The headings are free context: a flat corpus without them scored 0.73 against 0.84 with them |
+| **Enrich** | Optional parent-child (a chunk can expand to its whole section) and LLM contextual summaries | Both are measured per corpus, not assumed: contextual summaries scored lower than plain headings on a structured manual |
+| **Embed** | Local sentence-transformer models (gte-base by default), micro-batched across callers | Tied with a model 5.5x its size at matched context, 2.7x faster, and no query leaves the deployment |
+| **Store** | Postgres with pgvector, beside a full-text `tsvector` column. Originals and cached parses in object storage | One database for vectors, text, jobs and documents |
+
+## How a query is answered
+
+```
+1. {"kb_id": ..., "query": ...}
+2. Resolve the collection's ACTIVE index          the embedder and dimension come from it
+3. Embed the query (micro-batched pool)           ~22 ms p50
+4. One SQL statement:                             ~3 ms p50
+     a. filter to this index's chunks             a btree lookup, then an exact scan
+     b. dense arm:   rank by cosine similarity, top 30
+     c. keyword arm: rank by ts_rank_cd over an OR query, top 30
+     d. fuse the two rankings with weighted Reciprocal Rank Fusion
+5. Optionally diversify (MMR) and expand parents, then return the top k
+   end to end, server side                        25.5 ms p50, 41.5 ms p95
+```
+
+Each hit carries two numbers: `score`, the fused rank score (only comparable within one
+response), and `similarity`, the dense cosine (null for keyword-only hits), which is the
+one to set a threshold on. The keyword weight is set **per index**, because the right
+balance is a property of the corpus.
+
+## How it was evaluated
+
+Retrieval comparisons are easy to get wrong in ways that pick the worse system. Two traps
+shaped the method:
+
+- **A golden set built on chunks can't compare chunkers.** Different chunkers produce
+  different chunks, so a question-to-chunk mapping made for one is meaningless for another.
+  Questions are instead anchored to **verbatim answer spans in the source text**, each
+  verified to occur in the document. A strategy scores when any retrieved chunk contains
+  the span.
+- **Comparing at unequal chunk size measures size, not quality.** A chunker with 500-word
+  chunks covers far more text per hit than one with 40-word chunks. Chunks are packed to a
+  common size, keeping each chunker's own cut points, and quality is measured as
+  **recall at a context budget**: retrieve in rank order until B words have accumulated,
+  then ask whether the answer is there. One chunker had the second-best recall@1 and came
+  fourth at the budget that matters.
+
+The validation set is 171 human-written questions over a payment-terminal manual, graded
+by an LLM against the verified answers. The manual and its questions are private and not in
+this repository: the evaluation scripts take your own golden set
+(`eval/goldensets/golden.jsonl`, one `{"id", "q", "a"}` per line). Experiments are factorial (enrichment x keyword
+weight x k) and compared at matched context length, because more context alone raises
+scores. The scripts are in `eval/` and `scripts/compare-indexes.py`.
+
+## Measured results
+
+| What | Result |
+|---|---|
+| End-to-end retrieval, server side | **25.5 ms** p50, **41.5 ms** p95 |
+| Caller-observed, in the same region | ~48-56 ms |
+| Throughput with micro-batching | 58.5 queries/s at 12 concurrent callers, in production |
+| Quality on 171 human-written questions | **0.83** at k=3, **0.91** at k=8 |
+| Against a hosted voice platform's built-in knowledge base | 77.8% vs 75.2% of questions answered |
+| Keyword arm off | 7 of 171 questions lost |
+
+## Architecture
+
+One codebase, **two deployments**, because ingestion and querying have opposite needs:
+
+| role | |
+|---|---|
+| `query-api` | Stateless. Warm embedder, micro-batched across callers. Latency-critical. Scale on request volume. |
+| `ingest-worker` | Parse, chunk, bulk-embed. Throughput-oriented. Scale on queue depth. |
+
+They must not share a process: a job embedding 50,000 chunks saturates every core and
+would push live retrieval from ~10 ms into the hundreds.
+
+Postgres + pgvector for storage (and the durable job record), Redis for the queue, object
+storage for originals and cached parses. Jobs are leased with a visibility timeout,
+retried with exponential backoff, and reclaimed if a worker dies; every handler is
+idempotent on the index config hash, so a retried job never doubles its work.
+
+## Prerequisites
+
+- **Python ≥3.11**
+- **Postgres with pgvector extension enabled**
+  - The extension must be created: `CREATE EXTENSION vector;`
+- **Redis**
+- **Disk/network** for first Hugging Face download of default embedder `thenlper/gte-base` (~hundreds of MB; cached after first run)
+- **Optional: uv** (recommended) or pip
+
+### Quick dependency setup
+
+For local development, you can use Docker to get Postgres with pgvector and Redis running:
+
+```bash
+# Postgres with pgvector
+docker run -d --name quarry-postgres \
+  -e POSTGRES_PASSWORD=quarry -e POSTGRES_USER=quarry -e POSTGRES_DB=quarry \
+  -p 5432:5432 \
+  pgvector/pgvector:pg17
+
+# Redis
+docker run -d --name quarry-redis -p 6379:6379 redis:7-alpine
+```
+
+Then enable the pgvector extension:
+
+```bash
+docker exec -it quarry-postgres psql -U quarry -d quarry -c "CREATE EXTENSION IF NOT EXISTS vector;"
+```
+
+## Local setup
+
+### 1. Clone and install
+
+```bash
+git clone https://github.com/keshavchhaparia/quarry.git
+cd quarry
+
+# With uv (recommended)
+uv venv --python 3.11 .venv
+uv pip install --python .venv/bin/python -e .
+
+# Or with pip
+python3.11 -m venv .venv
+.venv/bin/pip install -e .
+```
+
+### 2. Configure environment
+
+Copy the example environment file and configure it:
+
+```bash
+cp .env.example .env
+```
+
+**Minimum required configuration for local development:**
+
+```bash
+# REQUIRED: unlock local-dev mode (allows local storage and weak tokens)
+QUARRY_ENV=local
+
+# REQUIRED: point at your Postgres instance with pgvector
+QUARRY_DATABASE_URL=postgresql://quarry:quarry@localhost:5432/quarry
+QUARRY_DB_SCHEMA=quarry
+
+# REQUIRED: point at your Redis instance
+QUARRY_REDIS_URL=redis://localhost:6379/0
+
+# For single-process testing, local storage is OK
+QUARRY_STORAGE_BACKEND=local
+QUARRY_STORAGE_LOCAL_PATH=./.data/objects
+
+# For multi-process (api + worker), use postgres backend so they share storage
+# QUARRY_STORAGE_BACKEND=postgres
+```
+
+See [Environment variables](#environment-variables) below for complete documentation.
+
+### 3. Run database migrations
+
+```bash
+.venv/bin/python -m quarry.cli migrate
+```
+
+This creates the schema and all required tables.
+
+### 4. Start the services
+
+Quarry runs as **two processes**: the query API and the ingest worker. Start both in separate terminals:
+
+**Terminal 1: Query API** (port 8080)
+
+```bash
+.venv/bin/python -m quarry.cli serve
+```
+
+**Terminal 2: Ingest worker**
+
+```bash
+.venv/bin/python -m quarry.cli worker
+```
+
+Both expose health endpoints on port 8080 by default:
+- `GET /health` — overall service health (DB, Redis, embedder readiness)
+- `GET /ready` — same as `/health` (for Railway healthcheck compatibility)
+- `GET /live` — always 200 while the process is up
+
+### 5. Smoke test
+
+Run the end-to-end test script to verify everything works:
+
+```bash
+.venv/bin/python scripts/e2e.py
+```
+
+This creates a collection, uploads documents, builds two indexes with different configs,
+activates one, and runs retrieval queries against both.
+
+## Calling the API
+
+### Authentication
+
+**Local development (`QUARRY_ENV=local`):**
+- Uses weak default token: `Bearer dev-token`
+- Can be overridden by setting `QUARRY_API_TOKENS` in `.env`
+
+**Production:**
+- Requires `QUARRY_API_TOKENS` set to a comma-separated list of tokens (boot refuses empty/dev-token)
+- Requires `QUARRY_ANSWER_TOKEN` for the `/answer` endpoint (voice platforms' custom actions cannot send Authorization headers)
+
+### Example: Create collection and retrieve
+
+```bash
+# Create a collection
+curl -X POST http://localhost:8080/v1/collections \
+  -H "Authorization: Bearer dev-token" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "My Docs", "slug": "my-docs"}'
+# Returns: {"id": "<kb_id>", ...}
+
+# Upload documents (async, returns job IDs)
+curl -X POST http://localhost:8080/v1/collections/<kb_id>/documents \
+  -H "Authorization: Bearer dev-token" \
+  -F "files=@doc1.pdf" \
+  -F "files=@doc2.md"
+
+# Build an index with a config
+curl -X POST http://localhost:8080/v1/collections/<kb_id>/indexes \
+  -H "Authorization: Bearer dev-token" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Default index",
+    "config": {
+      "parser": {"name": "docling", "params": {"ocr": "auto"}},
+      "chunker": {"name": "docling_hybrid", "params": {"max_tokens": 160}},
+      "embedder": {"name": "gte-base"},
+      "enrich": {"parent_child": false, "contextual": false},
+      "retrieval": {"hybrid_weight": 0.25, "k": 4}
+    },
+    "activate_when_ready": true
+  }'
+# Returns: {"id": "<index_id>", "job_id": "<job_id>", ...}
+
+# Check build status
+curl http://localhost:8080/v1/indexes/<index_id> \
+  -H "Authorization: Bearer dev-token"
+
+# Retrieve chunks
+curl -X POST http://localhost:8080/v1/retrieve \
+  -H "Authorization: Bearer dev-token" \
+  -H "Content-Type: application/json" \
+  -d '{"kb_id": "<kb_id>", "query": "your question", "k": 4}'
+```
+
+## API reference
+
+| Endpoint | Does |
+|---|---|
+| `POST /v1/collections` | create a KB; returns the `kb_id` consumers use |
+| `POST /v1/collections/{id}/documents` | upload (202, async); returns job ids |
+| `POST /v1/collections/{id}/indexes` | build an index with a config (async, idempotent on config hash) |
+| `GET  /v1/indexes/{id}` | build status, chunk count, errors |
+| `POST /v1/collections/{id}/activate` | atomic active-index swap |
+| `POST /v1/retrieve` | `{kb_id, query, k}` → chunks (hot path). Each hit has `score` (RRF, rank-only — compare within one response) and `similarity` (dense cosine, null for keyword-only hits — the one to threshold on) |
+| `POST /v1/retrieve` with `index_id` | query a **specific** index — how A/B and evaluation work |
+| `GET  /v1/collections/{id}/quality` | ingestion report: empty sources, duplicates, extraction ratio |
+| `GET  /v1/adapters` | what this deployment can do |
+| `GET  /health` | DB reachability + embedder batching stats |
+| `POST /answer` | custom-action endpoint for voice-agent platforms; tolerates any payload shape (requires `?t=<QUARRY_ANSWER_TOKEN>`) |
+
+## Index config
+
+Everything is data, which is what makes strategies swappable per KB:
+
+```json
+{
+  "parser":    {"name": "docling", "params": {"ocr": "auto"}},
+  "chunker":   {"name": "docling_hybrid", "params": {"max_tokens": 160}},
+  "enrich":    {"parent_child": false, "contextual": false},
+  "embedder":  {"name": "gte-base"},
+  "retrieval": {"hybrid_weight": 0.25, "k": 4, "candidates": 30, "expand_parents": true}
+}
+```
+
+**Available adapters:**
+
+- **Parsers:** `docling`, `markdown`, `plaintext`, `html_strip`
+- **Chunkers:** `docling_hybrid`, `docling_hierarchical`, `recursive`, `sentence`, `fixed`
+- **Embedders:**
+  - `gte-base` (768 dim, thenlper/gte-base, local Sentence Transformer)
+  - `bge-small` (384 dim, local Sentence Transformer)
+  - `qwen3-0.6b` (1024 dim, local Sentence Transformer)
+  - `openai-3-small` (1536 dim, requires `OPENAI_API_KEY`)
+  - `tei-gte-base`, `tei-qwen3` (TEI server; requires `QUARRY_TEI_URL`)
+
+## Environment variables
+
+All configuration is environment-driven. See [`.env.example`](.env.example) for the canonical commented reference.
+
+### Core
+
+| Variable | Default | Description |
+|---|---|---|
+| `QUARRY_ENV` | `production` | Environment name. **Set to `local` to unlock local-dev mode** (allows local storage backend and weak tokens). Can also be `QUARRY_PROFILE=local`. |
+| `QUARRY_DATABASE_URL` | `postgresql://localhost:5432/quarry` | Postgres connection string. **Must have pgvector extension enabled.** |
+| `QUARRY_DB_SCHEMA` | `quarry` | Schema name for isolation (useful when sharing a Postgres instance). |
+| `QUARRY_DB_POOL_SIZE` | `10` | Connection pool size (12 for api, 6 for worker on Railway). |
+| `QUARRY_REDIS_URL` | `redis://localhost:6379/0` | Redis connection string for job queue. |
+
+### Storage
+
+| Variable | Default | Description |
+|---|---|---|
+| `QUARRY_STORAGE_BACKEND` | `local` | Where to store uploaded documents and cached parses. Options: `local` (dev only, single process), `postgres` (shared, durable, **required for production**), `s3`. |
+| `QUARRY_STORAGE_LOCAL_PATH` | `./.data/objects` | Path for local storage (only when `backend=local`). |
+| `QUARRY_S3_BUCKET` | — | S3 bucket name (only when `backend=s3`). AWS credentials via standard boto3 env vars. |
+| `QUARRY_S3_ENDPOINT` | — | Custom S3 endpoint (e.g., MinIO, R2). |
+| `QUARRY_S3_REGION` | — | S3 region. |
+
+### Queue
+
+| Variable | Default | Description |
+|---|---|---|
+| `QUARRY_QUEUE_VISIBILITY_TIMEOUT_S` | `1800` | Seconds before an in-flight lease expires and can be reclaimed by another worker. |
+| `QUARRY_QUEUE_MAX_ATTEMPTS` | `5` | Max retry attempts before a job is marked permanently failed. |
+
+### Embedding
+
+| Variable | Default | Description |
+|---|---|---|
+| `QUARRY_DEFAULT_EMBEDDER` | `gte-base` | Which embedder to use when not specified in index config. |
+| `QUARRY_EMBED_BATCH_WINDOW_MS` | `10` | Micro-batching window for query-api (wait up to N ms to collect requests). |
+| `QUARRY_EMBED_MAX_BATCH` | `32` | Max batch size for micro-batching. |
+| `QUARRY_EMBED_WARM_ON_BOOT` | `true` | Load embedder on startup (recommended for api, `false` for worker). |
+| `QUARRY_READY_EMBEDDER_CACHE_S` | `45` | Embedder readiness probe cache TTL (30–60s, clamped). |
+| `QUARRY_TEI_URL` | — | Text Embeddings Inference server URL (optional override for `gte-base`). |
+| `QUARRY_TEI_TIMEOUT` | — | TEI request timeout in seconds. |
+| `QUARRY_TORCH_THREADS` | — | PyTorch thread pool size (auto-detected if unset; **Railway: cap at 8** to avoid thread explosion in small cgroups). |
+| `OMP_NUM_THREADS` | — | OpenMP thread count (Railway: set to 8). |
+| `MKL_NUM_THREADS` | — | MKL thread count (Railway: set to 8). |
+
+### API
+
+| Variable | Default | Description |
+|---|---|---|
+| `QUARRY_API_TOKENS` | `""` | Comma-separated bearer tokens for `/v1/*` endpoints. **Empty or `dev-token` refused outside local profile.** |
+| `QUARRY_ANSWER_TOKEN` | `""` | Shared secret for `/answer?t=<token>` (the voice-agent endpoint). **Required outside local profile.** |
+| `QUARRY_LOG_LEVEL` | `INFO` | Log level (`DEBUG`, `INFO`, `WARNING`, `ERROR`). |
+
+### Role dispatch (Railway)
+
+| Variable | Default | Description |
+|---|---|---|
+| `QUARRY_ROLE` | — | **Required on Railway.** Must be `api` or `worker`. `scripts/start.sh` dispatches on this; no default (prevents accidental double-api). |
+
+### Optional
+
+| Variable | Description |
+|---|---|
+| `OPENAI_API_KEY` | Required for `openai-3-small` embedder and contextual enrichment. |
+| `PORT` | HTTP port for api/worker health endpoints (default `8080`; Railway sets this automatically). |
+
+## Deploying on Railway
+
+Quarry is designed to run as **two Railway services** from the same GitHub repository,
+differentiated only by the `QUARRY_ROLE` environment variable.
+
+### Prerequisites
+
+- Railway account
+- GitHub repository (fork or clone `keshavchhaparia/quarry`)
+- Railway CLI installed: `npm i -g @railway/cli` (optional but recommended)
+
+### Setup
+
+1. **Create two services in Railway:**
+   - `quarry-api` — public, handles queries
+   - `quarry-worker` — private, handles ingestion
+
+2. **Add Postgres and Redis plugins** (shared by both services):
+   - Postgres: ensure pgvector extension is enabled
+   - Redis: default config is fine
+
+3. **Link both services to the same GitHub repo** with auto-deploy enabled
+
+4. **Run the configuration script:**
+
+   ```bash
+   # From your local repo, with Railway CLI authenticated
+   scripts/configure-railway.sh
+   ```
+
+   This script:
+   - Mints secure tokens and saves them to `.env.railway` (gitignored)
+   - Configures shared environment variables (database, redis, storage backend)
+   - Sets role-specific variables (`QUARRY_ROLE`, pool sizes, warm-on-boot)
+   - Caps PyTorch threads to 8 (critical for small Railway boxes; uncapped = 1,796 ms vs 31 ms)
+
+5. **Add a public domain to `quarry-api`** in the Railway dashboard
+
+6. **For a voice-agent platform's custom action**, use the URL shape:
+   ```
+   https://<quarry-api-domain>/answer?t=<QUARRY_ANSWER_TOKEN>
+   ```
+   (Find `QUARRY_ANSWER_TOKEN` in `.env.railway` after running `configure-railway.sh`)
+
+### How Railway dispatch works
+
+Both services run the **same Docker image** to prevent chunker/embedder code drift.
+`scripts/start.sh` dispatches by `QUARRY_ROLE`:
+
+```bash
+if [ "$QUARRY_ROLE" = "api" ]; then
+  exec python -m uvicorn quarry.api.app:app --host 0.0.0.0 --port "$PORT"
+elif [ "$QUARRY_ROLE" = "worker" ]; then
+  exec python -m quarry.cli worker
+fi
+```
+
+There is **no default role** — unset is a hard failure to prevent silent misconfiguration
+(e.g., deploying a second API when you meant to deploy a worker).
+
+### Boot guards
+
+Outside local profile, Quarry **refuses to boot** if:
+- `QUARRY_STORAGE_BACKEND` is `local` or unknown/typo (ephemeral, unshared)
+- `QUARRY_API_TOKENS` is empty, `dev-token`, or unset (api role only)
+- `QUARRY_ANSWER_TOKEN` is empty/unset (api role only)
+- `QUARRY_ENV=local` when `RAILWAY_ENVIRONMENT` is set (forbidden conflict)
+
+These are fail-safe guards learned from production incidents.
+
+## Decisions carried in from measurement
+
+These are measured, not assumed, with the method above.
+
+- **No ANN index.** Queries filter to one index's chunks first; an exact scan over a few
+  hundred rows beats HNSW and dodges filtered-ANN degradation. Revisit above ~100k chunks
+  in a single index, then partition by `index_id`.
+- **Micro-batch the embedder, never thread it.** 8 threads gave *zero* extra throughput
+  and pushed p50 from 13 ms to 109 ms. Batch-8 gives 733 q/s.
+- **No reranker.** A CPU cross-encoder measured 330 ms for 10 chunks, 687 ms for 20 —
+  20–45× the rest of the pipeline.
+- **Local embedder, not an API.** 9.6 ms vs ~115 ms us-east equivalent, without inheriting
+  someone else's p95, rate limits and outages.
+- **`hybrid_weight` is per-index, not global.** Equal-weight RRF measured 11–18% *worse*
+  than dense-only on BEIR FiQA. The right weight is a property of the corpus.
+- **OCR off unless needed.** Byte-identical output at 7.4 s vs 16.6 s on a text-layer PDF.
+- **Pool connections, with health checks.** Cold connect: 32 ms internal, 571 ms external.
+
+## Gotchas worth not rediscovering
+
+- **Keyword search needs OR semantics.** `plainto_tsquery` / `websearch_to_tsquery` are
+  AND — every term must appear in one chunk. A 7-term caller question therefore matched
+  *nothing* and hybrid search silently did nothing. `keyword_query()` builds an OR query.
+- **Parser choice constrains chunker capability.** `docling_hybrid` needs a
+  `DoclingDocument`; with a cheap parser it falls back to recursive chunking. Structure-aware
+  chunking requires a structure-aware parser.
+- **Never route markdown/plain text through Docling** — it loads layout models and took
+  72 s on an 8 KB markdown file. `PARSER_PREFERENCE` is cheapest-capable-first.
+- **pgvector wants `[1,2,3]`**, not the Postgres array `{1,2,3}` psycopg produces from a list.
+- **redis-py `socket_timeout` must exceed the blocking-pop timeout**, or the worker dies on
+  an idle queue.
+
+## Remaining work
+
+Validated end to end; these are the remaining hardening items for real scale:
+
+1. **Concurrency within a worker** (currently strictly serial via `QUARRY_INGEST_CONCURRENCY=1`)
+2. **Fan the index build out per document** (today it is one opaque job for the whole collection)
+3. **Progress granularity** (`documents_done / total` — currently no per-document progress reporting)
+4. **Fair queueing**, so one tenant's bulk upload cannot starve another
+
+**Already implemented:**
+- ✅ **Retry with exponential backoff** (`fail_or_retry()` implements `delay = min(2 ** attempts, 300)`)
+- ✅ **Stale-job reclaim** (`reclaim()` steals expired leases via Lua CAS and re-queues; safe because handlers are idempotent on `PIPELINE_VERSION` / `config_hash`)
+
+None require an API change.
