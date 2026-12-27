@@ -6,6 +6,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from .retrieval.query import DEFAULT_HYBRID_WEIGHT
+
 
 class CollectionCreate(BaseModel):
     name: str = Field(min_length=1, max_length=200)
@@ -49,8 +51,8 @@ class IndexConfig(BaseModel):
     # hybrid_weight is per-index, NOT global: equal-weight RRF measured 11-18% WORSE
     # than dense-only on FiQA. The right value depends on the corpus.
     retrieval: dict = Field(
-        default_factory=lambda: {"hybrid_weight": 0.25, "k": 4, "candidates": 30,
-                                 "expand_parents": True})
+        default_factory=lambda: {"hybrid_weight": DEFAULT_HYBRID_WEIGHT, "k": 4,
+                                 "candidates": 30, "expand_parents": True})
 
 
 class IndexCreate(BaseModel):

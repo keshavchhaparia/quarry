@@ -167,7 +167,7 @@ async def answer(request: Request,
         hits, _ = qmod.retrieve(
             index_id=str(idx["id"]), embedding_dim=idx["embedding_dim"],
             query_text=question, query_vector=np.asarray(qvec), k=k,
-            hybrid_weight=rcfg.get("hybrid_weight", 0.5),
+            hybrid_weight=rcfg.get("hybrid_weight", qmod.DEFAULT_HYBRID_WEIGHT),
             candidates=rcfg.get("candidates", 30),
             expand_parents=rcfg.get("expand_parents", True))
     except Exception as exc:                                   # noqa: BLE001
