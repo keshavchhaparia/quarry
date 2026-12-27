@@ -41,7 +41,9 @@ from ..models import vector_table_name
 # omits k, which is exactly the case nobody tests.
 DEFAULT_K = 3
 MAX_K = 50
-DEFAULT_HYBRID_WEIGHT = 0.5
+# New indexes store this weight too (schemas.IndexConfig), so an index saved without one
+# behaves like the documented default.
+DEFAULT_HYBRID_WEIGHT = 0.25
 DEFAULT_CANDIDATES = 30
 
 
@@ -203,7 +205,7 @@ def retrieve(
     query_text: str,
     query_vector: np.ndarray,
     k: int = 4,
-    hybrid_weight: float = 0.25,
+    hybrid_weight: float = DEFAULT_HYBRID_WEIGHT,
     candidates: int = 30,
     rrf_k: int = 60,
     expand_parents: bool = True,
@@ -295,7 +297,7 @@ def explain(index_id: str, embedding_dim: int, query_text: str,
     params = {
         "index_id": index_id, "qvec": _vec_literal(query_vector), "qtext": query_text,
         "qkw": keyword_query(query_text), "k": kw.get("k", 4), "cand": kw.get("candidates", 30),
-        "kw_weight": kw.get("hybrid_weight", 0.25), "rrf_k": kw.get("rrf_k", 60),
+        "kw_weight": kw.get("hybrid_weight", DEFAULT_HYBRID_WEIGHT), "rrf_k": kw.get("rrf_k", 60),
         "expand_parents": kw.get("expand_parents", True),
     }
     with conn() as c, c.cursor() as cur:
