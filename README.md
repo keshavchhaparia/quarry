@@ -376,6 +376,7 @@ All configuration is environment-driven. See [`.env.example`](.env.example) for 
 | `QUARRY_DEFAULT_EMBEDDER` | `gte-base` | Which embedder to use when not specified in index config. |
 | `QUARRY_EMBED_BATCH_WINDOW_MS` | `10` | Micro-batching window for query-api (wait up to N ms to collect requests). |
 | `QUARRY_EMBED_MAX_BATCH` | `32` | Max batch size for micro-batching. |
+| `QUARRY_EMBED_DEVICE` | `cpu` | Where local embedders run: `cpu`, `cuda` or `mps`. |
 | `QUARRY_EMBED_WARM_ON_BOOT` | `true` | Load embedder on startup (recommended for api, `false` for worker). |
 | `QUARRY_READY_EMBEDDER_CACHE_S` | `45` | Embedder readiness probe cache TTL (30–60s, clamped). |
 | `QUARRY_TEI_URL` | — | Text Embeddings Inference server URL (optional override for `gte-base`). |

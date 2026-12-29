@@ -101,7 +101,12 @@ class _STBase:
                 if self._model is None:
                     _configure_threads()      # MUST happen before the model loads
                     from sentence_transformers import SentenceTransformer
-                    self._model = SentenceTransformer(self.model_id)
+                    from ...config import settings
+                    # float32 always: gte-base is stored in half precision, current libraries
+                    # load it that way, and most server CPUs are far slower in it.
+                    self._model = SentenceTransformer(
+                        self.model_id, device=settings().embed_device,
+                        model_kwargs={"dtype": "float32"})
         return self._model
 
     def warm(self) -> None:

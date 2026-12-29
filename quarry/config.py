@@ -50,6 +50,9 @@ class Settings(BaseSettings):
     embed_batch_window_ms: int = 10
     embed_max_batch: int = 32
     embed_warm_on_boot: bool = True
+    # Explicit, because sentence-transformers picks Apple's GPU when it finds one, and that takes
+    # hundreds of ms to wake after a pause. "cuda" suits a GPU host or a bulk ingest worker.
+    embed_device: str = "cpu"
 
     # ingestion
     ingest_embed_batch: int = 64
