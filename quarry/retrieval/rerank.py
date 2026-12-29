@@ -47,8 +47,9 @@ def _get() -> Reranker:
     with _load_lock:
         if _loaded is None:
             cfg = settings()
-            log.info("loading reranker %s on %s", cfg.rerank_model, cfg.rerank_device)
-            _loaded = Reranker(cfg.rerank_model, cfg.rerank_device, cfg.rerank_max_length)
+            model = cfg.rerank_model or (CPU_MODEL if cfg.rerank_device == "cpu" else GPU_MODEL)
+            log.info("loading reranker %s on %s", model, cfg.rerank_device)
+            _loaded = Reranker(model, cfg.rerank_device, cfg.rerank_max_length)
         return _loaded
 
 
@@ -56,20 +57,25 @@ async def warm() -> None:
     await asyncio.to_thread(lambda: _get().score("warm up", ["warm up"]))
 
 
-# How fast a place in either ranking loses value: with 10, first place is worth about twice eleventh.
+# How fast a place in either ranking loses value: with 10, first place is worth twice eleventh.
 BLEND_K = 10
+# The reranker's ranking counts this many times the first stage's. At 2, no kind of data in the
+# benchmark got worse with either default model; the reranker alone made some worse with both.
+RERANKER_SHARE = 2
+# What fits where: a small model that a CPU can run in under a second, and a better one for a GPU.
+CPU_MODEL = "cross-encoder/ettin-reranker-32m-v1"
+GPU_MODEL = "Alibaba-NLP/gte-reranker-modernbert-base"
 
 
 def blended_order(scores: list[float]) -> list[int]:
     """Positions of the candidates, best first, from their first-stage order and the reranker's scores.
 
-    `scores` is in first-stage order. Both rankings count the same. Letting the reranker decide alone
-    was worse with every model we measured but the best, and lost whole kinds of data with some.
+    `scores` is in first-stage order.
     """
     by_reranker = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)
     value = [1 / (BLEND_K + place) for place in range(len(scores))]
     for place, i in enumerate(by_reranker):
-        value[i] += 1 / (BLEND_K + place)
+        value[i] += RERANKER_SHARE / (BLEND_K + place)
     return sorted(range(len(scores)), key=lambda i: value[i], reverse=True)
 
 

@@ -18,10 +18,10 @@ rules out the usual tools:
 
 - **A hosted embedding API** costs ~115 ms per query on its own, plus someone else's p95,
   rate limits and outages. Quarry embeds in-process in ~10-35 ms.
-- **A reranker** costs 330 ms for 10 candidates on CPU. Quarry does without one and
-  spends the effort on indexing instead.
-- **An approximate-nearest-neighbour index** is slower and less exact than a plain scan
-  once a query is filtered to one knowledge base of a few hundred chunks.
+- **A reranker** costs 300 ms or more for 10 candidates on CPU. Quarry's fast mode does without
+  one. A chat agent, or a service with a GPU, can ask for the accurate mode, which adds it.
+- **An approximate-nearest-neighbour index** gains nothing over a plain scan for a knowledge
+  base of a few hundred chunks. Quarry builds one by itself, only for very large indexes.
 
 Callers also ask about exact strings (an error code, a model number, a menu name) that
 embeddings blur, so dense search alone is not enough.
@@ -49,27 +49,35 @@ That split buys three things that are otherwise impossible:
 | **Chunk** | Recursive, structure-aware or fixed chunkers, packed to a target size. Each chunk keeps the heading path of its section | The headings are free context: a flat corpus without them scored 0.73 against 0.84 with them |
 | **Enrich** | Optional parent-child (a chunk can expand to its whole section) and LLM contextual summaries | Both are measured per corpus, not assumed: contextual summaries scored lower than plain headings on a structured manual |
 | **Embed** | Local sentence-transformer models (gte-base by default), micro-batched across callers | Tied with a model 5.5x its size at matched context, 2.7x faster, and no query leaves the deployment |
-| **Store** | Postgres with pgvector, beside a full-text `tsvector` column. Originals and cached parses in object storage | One database for vectors, text, jobs and documents |
+| **Store** | Postgres with pgvector, beside precomputed BM25 keyword scores. Originals and cached parses in object storage | One database for vectors, text, jobs and documents |
 
 ## How a query is answered
 
 ```
 1. {"kb_id": ..., "query": ...}
 2. Resolve the collection's ACTIVE index          the embedder and dimension come from it
-3. Embed the query (micro-batched pool)           ~22 ms p50
-4. One SQL statement:                             ~3 ms p50
-     a. filter to this index's chunks             a btree lookup, then an exact scan
-     b. dense arm:   rank by cosine similarity, top 30
+3. Embed the query (micro-batched pool)
+4. One SQL statement:
+     a. filter to this index's chunks             a btree lookup
+     b. dense arm:   rank by cosine similarity, top 30 (exact; approximate above 50,000 chunks)
      c. keyword arm: rank by BM25, scored when the index was built, top 30
      d. put both arms on a 0 to 1 scale and add them
-5. Optionally diversify (MMR) and expand parents, then return the top k
-   end to end, server side                        25.5 ms p50, 41.5 ms p95
+5. Optionally diversify (MMR) and expand parents
+6. Accurate mode only: a cross-encoder reads the top candidates, and its order is blended in
+7. Return the top k
 ```
 
-Each hit carries two numbers: `score`, the fused rank score (only comparable within one
-response), and `similarity`, the dense cosine (null for keyword-only hits), which is the
-one to set a threshold on. The keyword weight is set **per index**, because the right
-balance is a property of the corpus.
+Each hit carries two numbers: `score`, the fused score (only comparable within one response),
+and `similarity`, the dense cosine (null for keyword-only hits), which is the one to set a
+threshold on.
+
+In the fused score, the keyword part is a share of the best score the question's words could
+reach. A long, loosely worded question matches a small share anywhere and stays mostly semantic.
+An error code that matches in full counts as much as the best dense hit. So one default weight
+works across kinds of data, and `hybrid_weight` rarely needs setting (0 turns keywords off).
+
+**Two modes.** *Fast* is the default and suits a voice turn. *Accurate* adds a reranker: set
+`"rerank": true` in an index's `retrieval` config or in one `/v1/retrieve` request.
 
 ## How it was evaluated
 
@@ -306,7 +314,7 @@ curl -X POST http://localhost:8080/v1/retrieve \
 | `POST /v1/collections/{id}/indexes` | build an index with a config (async, idempotent on config hash) |
 | `GET  /v1/indexes/{id}` | build status, chunk count, errors |
 | `POST /v1/collections/{id}/activate` | atomic active-index swap |
-| `POST /v1/retrieve` | `{kb_id, query, k}` → chunks (hot path). Each hit has `score` (RRF, rank-only — compare within one response) and `similarity` (dense cosine, null for keyword-only hits — the one to threshold on) |
+| `POST /v1/retrieve` | `{kb_id, query, k}` → chunks (hot path). Each hit has `score` (fused; compare within one response) and `similarity` (dense cosine, null for keyword-only hits — the one to threshold on) |
 | `POST /v1/retrieve` with `index_id` | query a **specific** index — how A/B and evaluation work |
 | `GET  /v1/collections/{id}/quality` | ingestion report: empty sources, duplicates, extraction ratio |
 | `GET  /v1/adapters` | what this deployment can do |
@@ -400,9 +408,9 @@ All configuration is environment-driven. See [`.env.example`](.env.example) for 
 
 | Variable | Default | Description |
 |---|---|---|
-| `QUARRY_RERANK_MODEL` | `BAAI/bge-reranker-base` | Cross-encoder used when an index or a request sets `rerank`. |
+| `QUARRY_RERANK_MODEL` | — | Cross-encoder used when an index or a request sets `rerank`. Unset picks `cross-encoder/ettin-reranker-32m-v1` on a CPU and `Alibaba-NLP/gte-reranker-modernbert-base` on a GPU. |
 | `QUARRY_RERANK_DEVICE` | `cpu` | `cpu`, `cuda` or `mps`. |
-| `QUARRY_RERANK_POOL` | `10` | How many top candidates it reads and reorders. |
+| `QUARRY_RERANK_POOL` | `20` | How many top candidates it reads. Its order counts twice as much as the first stage's. |
 | `QUARRY_RERANK_MAX_LENGTH` | `512` | Tokens per question and candidate. |
 | `QUARRY_RERANK_WARM_ON_BOOT` | `false` | Load it at boot, so the first request that asks for it does not wait. Costs memory. |
 
@@ -501,17 +509,20 @@ These are fail-safe guards learned from production incidents.
 
 These are measured, not assumed, with the method above.
 
-- **No ANN index.** Queries filter to one index's chunks first; an exact scan over a few
-  hundred rows beats HNSW and dodges filtered-ANN degradation. Revisit above ~100k chunks
-  in a single index, then partition by `index_id`.
+- **Exact search until 50,000 chunks, then an ANN index per Quarry index.** On 72,000 chunks a
+  partial HNSW index took the vector search from 68 ms to 7 ms and nDCG@10 fell by 0.0016. At
+  13,000 chunks it lost 0.0025 to save 6 ms, so small indexes stay exact. A question with a
+  metadata filter is always exact.
+- **BM25, not Postgres's own text ranking.** `ts_rank_cd` ignores how rare a word is, and adding it
+  made results worse than dense search alone on public data. See [Benchmark](#benchmark).
+- **Add scores, not ranks.** Reciprocal Rank Fusion counts a poor keyword match in first place as
+  much as a perfect one. Adding scaled scores gained another 0.015 nDCG@10.
 - **Micro-batch the embedder, never thread it.** 8 threads gave *zero* extra throughput
   and pushed p50 from 13 ms to 109 ms. Batch-8 gives 733 q/s.
 - **No reranker.** A CPU cross-encoder measured 330 ms for 10 chunks, 687 ms for 20 —
   20–45× the rest of the pipeline.
 - **Local embedder, not an API.** 9.6 ms vs ~115 ms us-east equivalent, without inheriting
   someone else's p95, rate limits and outages.
-- **`hybrid_weight` is per-index, not global.** Equal-weight RRF measured 11–18% *worse*
-  than dense-only on BEIR FiQA. The right weight is a property of the corpus.
 - **OCR off unless needed.** Byte-identical output at 7.4 s vs 16.6 s on a text-layer PDF.
 - **Pool connections, with health checks.** Cold connect: 32 ms internal, 571 ms external.
 
@@ -550,9 +561,6 @@ code and aggregate results are in [`experiments/`](experiments/).
 
 ## Gotchas worth not rediscovering
 
-- **Keyword search needs OR semantics.** `plainto_tsquery` / `websearch_to_tsquery` are
-  AND — every term must appear in one chunk. A 7-term caller question therefore matched
-  *nothing* and hybrid search silently did nothing. `keyword_query()` builds an OR query.
 - **Parser choice constrains chunker capability.** `docling_hybrid` needs a
   `DoclingDocument`; with a cheap parser it falls back to recursive chunking. Structure-aware
   chunking requires a structure-aware parser.
