@@ -30,7 +30,7 @@ def main():
     for name, rows in candidates(public_data.names(args.sets)).items():
         ranks = [best_rank(r) for r in rows]
         share = [sum(test(r) for r in ranks) / len(ranks) for test in (
-            lambda r: r == 1, lambda r: r and 1 < r <= 10, lambda r: r and r > 10, lambda r: r is None)]
+            lambda r: r == 1, lambda r: bool(r) and 1 < r <= 10, lambda r: bool(r) and r > 10, lambda r: r is None)]
         words = [[len(r["text"].split()) for r, rank in zip(rows, ranks) if bool(rank) is found] for found in (True, False)]
         mean = [f"{sum(w) / len(w):.0f}" if w else "-" for w in words]
         print(f"| {name} | {public_data.SPECS[name].kind} | " + " | ".join(f"{s:.0%}" for s in share)
