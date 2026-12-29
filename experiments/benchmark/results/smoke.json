@@ -1,0 +1,59 @@
+{
+ "label": "smoke",
+ "index": {
+  "chunker": {
+   "name": "recursive",
+   "params": {
+    "max_tokens": 200
+   }
+  }
+ },
+ "request": {},
+ "machine": {
+  "cpu": "Apple M5",
+  "cores": 10,
+  "torch_threads": 4
+ },
+ "sets": {
+  "emanual": {
+   "kind": "product manual",
+   "chunks": 299,
+   "questions": 649,
+   "ndcg@10": 0.8396,
+   "recall@5": 0.914,
+   "recall@10": 0.9671,
+   "timings_ms": {
+    "embed": {
+     "p50": 29.1,
+     "p95": 40.3
+    },
+    "query": {
+     "p50": 4.5,
+     "p95": 6.7
+    },
+    "total": {
+     "p50": 33.5,
+     "p95": 44.5
+    }
+   },
+   "load_average": 6.5
+  }
+ },
+ "average": {
+  "ndcg@10": [
+   0.8396,
+   0.8212,
+   0.8574
+  ],
+  "recall@5": [
+   0.914,
+   0.8955,
+   0.9317
+  ],
+  "recall@10": [
+   0.9671,
+   0.9548,
+   0.9782
+  ]
+ }
+}

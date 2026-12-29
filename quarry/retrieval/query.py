@@ -153,30 +153,33 @@ def keyword_query(text: str) -> str:
     return " OR ".join(dict.fromkeys(terms))     # dedupe, preserve order
 
 
+# Each arm reads only the table and columns it ranks. An earlier version joined chunks and
+# vectors into one shared CTE; Postgres wrote that out, vectors and text included, on every
+# query, and on a 17,000-chunk index the copy cost several times more than the ranking.
 SQL = """
-WITH scoped AS (
-    SELECT c.id, c.content, c.heading, c.parent_id, c.document_id, c.meta, c.tsv, v.embedding
-    FROM chunks c
-    JOIN {vtable} v ON v.chunk_id = c.id
-    WHERE c.index_id = %(index_id)s
-      {meta_filter}
-),
-vec AS (
+WITH vec AS (
     -- Distance computed once, in the subquery, and reused for rank and similarity.
-    SELECT id, 1 - dist AS sim, row_number() OVER (ORDER BY dist) AS rank
+    SELECT id, 1 - dist AS sim, row_number() OVER (ORDER BY dist, id) AS rank
     FROM (
-        SELECT id, embedding <=> %(qvec)s::vector AS dist
-        FROM scoped
+        SELECT v.chunk_id AS id, v.embedding <=> %(qvec)s::vector AS dist
+        FROM {vtable} v {vec_filter_join}
+        WHERE v.index_id = %(index_id)s {meta_filter}
         ORDER BY dist
         LIMIT %(cand)s
     ) nearest
 ),
 kw AS (
-    SELECT s.id, row_number() OVER (ORDER BY ts_rank_cd(s.tsv, q) DESC) AS rank
-    FROM scoped s, websearch_to_tsquery('english', %(qkw)s) q
-    WHERE %(kw_weight)s > 0 AND %(qkw)s <> '' AND s.tsv @@ q
-    ORDER BY ts_rank_cd(s.tsv, q) DESC
-    LIMIT %(cand)s
+    SELECT id, row_number() OVER (ORDER BY kw_score DESC, id) AS rank
+    FROM (
+        -- Joining the vector table keeps out parent chunks, which are stored but not searchable.
+        SELECT c.id, ts_rank_cd(c.tsv, q) AS kw_score
+        FROM websearch_to_tsquery('english', %(qkw)s) q, chunks c
+        JOIN {vtable} v ON v.chunk_id = c.id
+        WHERE %(kw_weight)s > 0 AND %(qkw)s <> ''
+          AND c.index_id = %(index_id)s AND c.tsv @@ q {meta_filter}
+        ORDER BY kw_score DESC, c.id
+        LIMIT %(cand)s
+    ) matched
 ),
 fused AS (
     SELECT COALESCE(v.id, k.id) AS id,
@@ -196,6 +199,12 @@ LEFT JOIN chunks p ON p.id = c.parent_id AND %(expand_parents)s
 ORDER BY f.score DESC
 LIMIT %(k)s
 """
+
+
+def _sql(vtable: str, meta_filter: str = "") -> str:
+    """The retrieval statement. The dense arm needs `chunks` only to filter on metadata."""
+    join = "JOIN chunks c ON c.id = v.chunk_id" if meta_filter else ""
+    return SQL.format(vtable=vtable, meta_filter=meta_filter, vec_filter_join=join)
 
 
 def retrieve(
@@ -243,13 +252,13 @@ def retrieve(
             params[pk], params[pv] = key, str(value)
         meta_filter = " ".join(clauses)
 
-    sql = SQL.format(vtable=vtable, meta_filter=meta_filter)
+    sql = _sql(vtable, meta_filter)
 
     t0 = time.perf_counter()
     if mmr_lambda < 1.0:
         # Over-fetch fused candidates WITH their vectors, then diversify.
         params_over = {**params, "k": max(k * 6, candidates)}
-        sql_over = SQL.format(vtable=vtable, meta_filter=meta_filter).replace(
+        sql_over = sql.replace(
             "SELECT c.id                                  AS chunk_id,",
             "SELECT c.id AS chunk_id, v2.embedding AS emb,")
         sql_over = sql_over.replace(
@@ -301,6 +310,6 @@ def explain(index_id: str, embedding_dim: int, query_text: str,
         "expand_parents": kw.get("expand_parents", True),
     }
     with conn() as c, c.cursor() as cur:
-        cur.execute("EXPLAIN (ANALYZE, BUFFERS) " + SQL.format(vtable=vtable, meta_filter=""),
+        cur.execute("EXPLAIN (ANALYZE, BUFFERS) " + _sql(vtable),
                     params)
         return [list(r.values())[0] for r in cur.fetchall()]

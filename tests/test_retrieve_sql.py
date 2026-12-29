@@ -115,3 +115,39 @@ def test_keyword_only_hit_has_no_similarity(index_id):
 def test_mmr_path_carries_similarity(index_id):
     hits = _retrieve(index_id, k=2, mmr_lambda=0.5, hybrid_weight=0.0)
     assert hits and all(h.similarity is not None for h in hits)
+
+
+def _add(index_id: str, content: str, vec, meta: str = "{}") -> int:
+    """One more chunk in the test index; `vec=None` stores a parent, which has no vector."""
+    import psycopg
+    with psycopg.connect(URL, autocommit=True) as c:
+        c.execute("SET search_path TO quarry, public")
+        cid = c.execute("INSERT INTO chunks (index_id, document_id, content, meta) "
+                        "SELECT index_id, document_id, %s, %s FROM chunks WHERE index_id = %s LIMIT 1 "
+                        "RETURNING id", (content, meta, index_id)).fetchone()[0]
+        if vec is not None:
+            c.execute(f"INSERT INTO chunk_vectors_{DIM} (chunk_id, index_id, embedding) "
+                      "VALUES (%s, %s, %s::vector)", (cid, index_id, _lit(vec)))
+    return cid
+
+
+def test_metadata_filter_applies_to_both_arms(index_id):
+    _add(index_id, "zebra manual", _unit(3), '{"lang": "en"}')
+    hits = _retrieve(index_id, k=10, hybrid_weight=1.0, q="zebra",
+                     metadata_filter={"lang": "en"})
+    assert [h.content for h in hits] == ["zebra manual"]
+    assert (hits[0].vector_rank, hits[0].keyword_rank) == (1, 1)
+
+
+def test_parent_chunks_are_never_ranked(index_id):
+    _add(index_id, "zebra zebra zebra parent", None)
+    hits = _retrieve(index_id, k=10, hybrid_weight=1.0, q="zebra")
+    assert "zebra zebra zebra parent" not in [h.content for h in hits]
+
+
+def test_vectors_are_stored_in_the_row(index_id):
+    import psycopg
+    with psycopg.connect(URL) as c:
+        storage = c.execute("SELECT attstorage FROM pg_attribute WHERE attname = 'embedding' "
+                            f"AND attrelid = 'quarry.chunk_vectors_{DIM}'::regclass").fetchone()[0]
+    assert storage in ("p", b"p")
