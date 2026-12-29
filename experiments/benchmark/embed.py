@@ -18,13 +18,13 @@ from vector_cache import VectorCache
 SAVE_EVERY = 1024
 
 
-def texts_of(name):
+def chunks_of(docs):
+    """(embedded text, document id) for every chunk, made exactly as the worker makes them."""
     from quarry.adapters import chunkers  # noqa: F401  (registers the chunkers)
     from quarry.adapters.base import CHUNKERS, ParsedDoc
     from quarry.ingest.pipeline import embedding_text
     chunker = CHUNKERS.create(INDEX["chunker"]["name"])
-    docs, _ = public_data.load(name)
-    return [embedding_text(chunk) for d in docs
+    return [(embedding_text(chunk), d["id"]) for d in docs
             for chunk in chunker.chunk(ParsedDoc(text=as_markdown(d)), INDEX["chunker"]["params"])]
 
 
@@ -35,12 +35,12 @@ def main():
     parser.add_argument("--device", default="cpu")
     args = parser.parse_args()
     os.environ["QUARRY_EMBED_DEVICE"] = args.device
-    from quarry.adapters import embedders  # noqa: F401
+    import embedders  # noqa: F401  (registers the candidates as well as the shipped embedders)
     from quarry.adapters.base import EMBEDDERS
     embedder = EMBEDDERS.create(args.embedder)
     cache = VectorCache(public_data.CACHE / "vectors", args.embedder)
     for name in public_data.names(args.sets):
-        texts = list(dict.fromkeys(texts_of(name)))
+        texts = list(dict.fromkeys(text for text, _ in chunks_of(public_data.load(name)[0])))
         missing = [t for t, v in zip(texts, cache.get(texts)) if v is None]
         missing.sort(key=len)                     # similar lengths together: little padding
         t0 = time.time()
