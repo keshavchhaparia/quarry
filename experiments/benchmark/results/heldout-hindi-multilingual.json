@@ -1,0 +1,47 @@
+{
+ "label": "heldout-hindi-multilingual",
+ "index": {
+  "chunker": {
+   "name": "recursive",
+   "params": {
+    "max_tokens": 200
+   }
+  },
+  "embedder": {
+   "name": "granite-multilingual"
+  }
+ },
+ "request": {},
+ "machine": {
+  "cpu": "Apple M5",
+  "cores": 10,
+  "torch_threads": 4
+ },
+ "sets": {
+  "xquad-hi": {
+   "kind": "Hindi",
+   "chunks": 243,
+   "questions": 595,
+   "ndcg@10": 0.938,
+   "recall@5": 0.9714,
+   "recall@10": 0.9866
+  }
+ },
+ "average": {
+  "ndcg@10": [
+   0.938,
+   0.9225,
+   0.9522
+  ],
+  "recall@5": [
+   0.9714,
+   0.958,
+   0.9832
+  ],
+  "recall@10": [
+   0.9866,
+   0.9765,
+   0.995
+  ]
+ }
+}

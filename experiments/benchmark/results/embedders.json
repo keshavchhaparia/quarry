@@ -7,8 +7,8 @@
    "scifact": 0.7442,
    "xquad-es": 0.8213,
    "tatqa": 0.253,
-   "cosqa": 0.3049,
-   "techqa": 0.6197
+   "techqa": 0.6197,
+   "cosqa": 0.5998
   },
   "cpu_ms": {
    "p50": 20.7,
@@ -46,13 +46,13 @@
    "scifact": 0.6921,
    "xquad-es": 0.893,
    "tatqa": 0.3277,
-   "cosqa": 0.3235,
-   "techqa": 0.6442
+   "techqa": 0.6442,
+   "cosqa": 0.606
   },
   "gain_over_gte-base": [
-   0.0282,
-   0.021,
-   0.0356
+   0.0266,
+   0.0196,
+   0.0339
   ],
   "gain_sets": [
    "wixqa",
@@ -61,8 +61,8 @@
    "scifact",
    "xquad-es",
    "tatqa",
-   "cosqa",
-   "techqa"
+   "techqa",
+   "cosqa"
   ],
   "cpu_ms": {
    "p50": 28.6,
@@ -97,9 +97,9 @@
    "fiqa": 0.3976
   },
   "gain_over_gte-base": [
-   0.0479,
-   0.0404,
-   0.0554
+   0.0111,
+   0.0039,
+   0.0182
   ],
   "gain_sets": [
    "wixqa",
@@ -129,9 +129,9 @@
    "techqa": 0.6623
   },
   "gain_over_gte-base": [
-   0.0547,
-   0.0462,
-   0.0631
+   0.0126,
+   0.0045,
+   0.0207
   ],
   "gain_sets": [
    "wixqa",

@@ -1,5 +1,35 @@
 # Experiments
 
+There are two bodies of evidence. [`benchmark/`](benchmark/) runs the service on public data, and it
+decides the defaults. `ablation/` and `latency/` are older studies, mostly on private documents.
+
+## Public benchmark
+
+Fourteen public datasets, each a different kind of data, go through the running service. One command
+downloads them, starts Postgres and Redis in Docker, runs the API and the worker, and scores them:
+
+```bash
+cd experiments/benchmark
+pip install pyarrow                    # on top of the service's own requirements
+python bench.py run --label before     # the eight tuning sets, downloaded on first use
+python bench.py run --label after      # after a change
+python bench.py compare before after   # question by question, with a 95% interval
+```
+
+| script | question it answers |
+|---|---|
+| `bench.py` | How good and how fast is this version, per kind of data? |
+| `rerankers.py` | What does each reranker add, and what does it cost? |
+| `embedders.py` | Which embedding model? |
+| `failures.py` | Is a missed document ranked too low, or not found at all? |
+| `load.py` | What happens with several callers at once? |
+
+[`benchmark/PROTOCOL.md`](benchmark/PROTOCOL.md) has the rules, written before the held-out sets were
+opened. `QUARRY_BENCH_CODE=<worktree>` measures another version of the code. Results are in
+`benchmark/results/`, and the main README has the summary.
+
+# Older studies
+
 The measurements behind Quarry's defaults: what was tried, on which corpora, and what each
 configuration scored. The main README summarises the conclusions; this folder holds the code
 and the aggregate results so they can be checked and rerun.

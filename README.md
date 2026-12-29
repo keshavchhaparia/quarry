@@ -521,8 +521,11 @@ These are measured, not assumed, with the method above.
   much as a perfect one. Adding scaled scores gained another 0.015 nDCG@10.
 - **Micro-batch the embedder, never thread it.** 8 threads gave *zero* extra throughput
   and pushed p50 from 13 ms to 109 ms. Batch-8 gives 733 q/s.
-- **No reranker.** A CPU cross-encoder measured 330 ms for 10 chunks, 687 ms for 20 —
-  20–45× the rest of the pipeline.
+- **The reranker is opt-in and never decides alone.** On CPU it adds 0.2 to 0.6 s, far more than a
+  voice turn allows. Its order counts twice the first stage's: with that blend no kind of data lost
+  more than 0.012 nDCG@10, while two of the four rerankers tried made results worse on their own.
+- **granite-small instead of gte-base.** Half the vector size, 9 ms per question against 21 ms, and
+  slightly better on average. An index keeps the embedder it was built with.
 - **Local embedder, not an API.** 9.6 ms vs ~115 ms us-east equivalent, without inheriting
   someone else's p95, rate limits and outages.
 - **OCR off unless needed.** Byte-identical output at 7.4 s vs 16.6 s on a text-layer PDF.
@@ -530,8 +533,8 @@ These are measured, not assumed, with the method above.
 
 ## What was tried across eight corpora
 
-The decisions above were first made on one manual, then rechecked on eight corpora of different
-kinds: two real payment-terminal knowledge bases, the same manual with its figures described, a
+These are older, private comparisons, made before the public [benchmark](#benchmark). The benchmark
+decides where the two disagree. They used eight corpora of different kinds: two real payment-terminal knowledge bases, the same manual with its figures described, a
 fictional support KB, and four generated companies' KBs, each in its own document style. A choice
 is judged on the average and on the worst corpus, so no single knowledge base decides it. The
 code and aggregate results are in [`experiments/`](experiments/).
@@ -539,17 +542,16 @@ code and aggregate results are in [`experiments/`](experiments/).
 - **More corpora changed the winner.** On two corpora BM25 alone won clearly. Across all of them
   it came last (0.686 against 0.804 for dense), because it fails on paraphrase ("get my money
   back" against "refund").
-- **Equal-ish fusion hurts on average** (0.791 against 0.804 for dense alone), which is why the
-  keyword weight is low and set per index.
+- **Equal-ish fusion of ranks hurt on average** (0.791 against 0.804 for dense alone). Adding scores
+  instead of ranks removed the problem.
 - **A small embedder is enough.** bge-small scored 0.798 against gte-base's 0.804, with a better
   worst case, at an eighth of the query latency.
 - **Rejected:** learned sparse search (SPLADE alone 0.777; fused with dense it only matched dense),
   MMR diversity (0.777: near-duplicate chunks are usually the answer repeated) and, on a
   structured manual, LLM contextual summaries (below plain headings).
-- **A reranker is the one stage that clearly helps**: bge-reranker-base over the top 10 lifted the
-  average from 0.79 to 0.85 and the worst corpus from 0.63 to 0.73. It costs seconds per query on
-  CPU (1.4 s at best on the deployment's hardware), so it belongs on a GPU host, never in a voice
-  turn on CPU.
+- **A reranker helped most here**: bge-reranker-base over the top 10 lifted the average from 0.79 to
+  0.85 and the worst corpus from 0.63 to 0.73. On the public [benchmark](#benchmark), over a better
+  first stage, that model no longer helped, and two others did.
 - **Chunking: raise k, don't change the chunker.** Recursive 200-token chunks with the heading
   path scored best at 3 hits (0.787). The only variant that beat them, parent-child by size
   (0.820), did it by returning 1.8x the text; the same chunks at k=5 scored 0.833 for a similar
