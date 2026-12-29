@@ -23,6 +23,12 @@ Known beforehand: an earlier offline study scored gte-base with Postgres keyword
 BM25 on WixQA, FiQA, SciFact, eManual and TechQA. So a gain from BM25 on those sets is expected, and
 only the held-out sets can confirm it.
 
+Recorded before any held-out score was seen: a German set was planned as the non-English held-out
+set, but its answer key is not in the same place as its text, so Hindi takes that role. It has the same
+paragraphs as the Spanish tuning set, so it tests the language and script, not new content.
+
+Sets with more than 1,000 questions use an even sample of them.
+
 ## Ship rule
 
 **A quality change to the default (fast) path ships only if all of these hold on the tuning sets:**

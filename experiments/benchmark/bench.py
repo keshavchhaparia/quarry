@@ -38,6 +38,10 @@ UPLOAD_BATCH = 200
 
 
 # -------------------------------------------------------------------------------- ingest
+def as_markdown(doc):
+    return f"# {doc['title']}\n\n{doc['text']}" if doc["title"] else doc["text"]
+
+
 def upload(client, name, docs):
     """Upload a set once. Returns {"kb_id", "documents": {service id: [dataset ids]}}: documents
     with identical text share one service id."""
@@ -51,7 +55,7 @@ def upload(client, name, docs):
     documents: dict[str, list[str]] = {}
     for i in range(0, len(docs), UPLOAD_BATCH):
         batch = docs[i:i + UPLOAD_BATCH]
-        files = [("files", (f"{n}.md", (f"# {d['title']}\n\n{d['text']}" if d["title"] else d["text"]).encode(),
+        files = [("files", (f"{n}.md", as_markdown(d).encode(),
                             "text/markdown")) for n, d in enumerate(batch, i)]
         response = client.post(f"/v1/collections/{kb_id}/documents", files=files)
         response.raise_for_status()

@@ -12,7 +12,7 @@ import logging
 import time
 from datetime import datetime, timezone
 
-from ..adapters.base import CHUNKERS, EMBEDDERS, PARSERS, ParsedDoc
+from ..adapters.base import CHUNKERS, EMBEDDERS, PARSERS, ParsedDoc, RawChunk
 from .enrich import apply_contextual, apply_parent_child
 from ..config import settings
 from ..db import conn
@@ -158,6 +158,17 @@ def backfill_keyword_postings() -> int:
     return len(missing)
 
 
+def embedding_text(chunk: RawChunk, context: str | None = None, include_heading: bool = True) -> str:
+    """What is embedded for a chunk: its heading path, any generated context, then its content.
+
+    Without the heading, a chunk that is a bare table of temperatures embeds as anonymous numbers
+    and loses to sections that merely mention temperature. This gives most of the benefit of
+    contextual retrieval from structure the document already has, with no model call.
+    """
+    heading = chunk.heading if include_heading else None
+    return "\n\n".join([*(part.strip() for part in (heading, context) if part), chunk.content])
+
+
 def build_index(index_id: str) -> dict:
     """Chunk, enrich and embed every ready document in the collection into this index."""
     t0 = time.perf_counter()
@@ -222,31 +233,8 @@ def build_index(index_id: str) -> dict:
             # place of the child that matched. Embedding them would put them in
             # competition with their own children.
             embed_idx = [i for i, rc in enumerate(raw_chunks) if not rc.is_parent]
-            # Prepend the heading breadcrumb before embedding.
-            #
-            # We already EXTRACT the heading and STORE it, but until now never embedded
-            # it — so a chunk that is a bare temperature table embedded as anonymous
-            # numbers, with nothing saying "Battery Charging Conditions". Inspection
-            # confirmed exactly that failure: for "compare storage vs charging
-            # temperature" we returned Switching ON/OFF and paper-roll sections while the
-            # incumbent returned the actual tables, because its chunks are prefixed with
-            # their section path ({H1: Battery, H2: Main Characteristics}).
-            #
-            # This is contextual retrieval's benefit for free: structural metadata we
-            # already have, no LLM pass, no query-time cost.
             include_heading = enrich_cfg.get("heading_prefix", True)
-
-            def _embed_text(i: int) -> str:
-                rc = raw_chunks[i]
-                parts = []
-                if include_heading and rc.heading:
-                    parts.append(rc.heading.strip())
-                if contexts[i]:
-                    parts.append(contexts[i].strip())
-                parts.append(rc.content)
-                return "\n\n".join(parts)
-
-            texts = [_embed_text(i) for i in embed_idx]
+            texts = [embedding_text(raw_chunks[i], contexts[i], include_heading) for i in embed_idx]
 
             batch = settings().ingest_embed_batch
             vectors = []

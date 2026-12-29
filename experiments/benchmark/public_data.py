@@ -7,6 +7,7 @@ Files are downloaded once, at a fixed revision, into $QUARRY_BENCH_CACHE/data/<n
 """
 from __future__ import annotations
 
+import csv
 import hashlib
 import json
 import os
@@ -18,6 +19,9 @@ from typing import Callable
 
 CACHE = Path(os.environ.get("QUARRY_BENCH_CACHE", Path(__file__).resolve().parent / "cache"))
 HUB = "https://huggingface.co/datasets/{repo}/resolve/{revision}/{path}"
+GITHUB = "https://raw.githubusercontent.com/{repo}/{revision}/{path}"
+
+MAX_QUESTIONS = 1000        # per set
 
 
 def read_jsonl(path):
@@ -76,6 +80,59 @@ def load_ragbench(folder):
     return list(docs.values()), questions
 
 
+def load_coir(folder):
+    """Code retrieval sets: a corpus, questions and test judgments as separate tables."""
+    docs = [{"id": d["_id"], "title": d.get("title") or "", "text": d["text"]}
+            for d in read_jsonl(folder / "corpus.jsonl")]
+    gold: dict[str, dict[str, int]] = {}
+    for r in read_jsonl(folder / "test.jsonl"):
+        if r["score"] > 0:
+            gold.setdefault(r["query-id"], {})[r["corpus-id"]] = int(r["score"])
+    questions = [{"id": q["_id"], "text": q["text"], "gold": gold[q["_id"]]}
+                 for q in read_jsonl(folder / "queries.jsonl") if q["_id"] in gold]
+    return docs, questions
+
+
+def load_xquad(folder):
+    """Reading comprehension turned into retrieval: find the paragraph a question was written for."""
+    docs, questions = {}, []
+    for r in read_jsonl(folder / "validation.jsonl"):
+        docs[text_id(r["context"])] = {"id": text_id(r["context"]), "title": "", "text": r["context"]}
+        questions.append({"id": r["id"], "text": r["question"], "gold": {text_id(r["context"]): 1}})
+    return list(docs.values()), questions
+
+
+def load_wands(folder):
+    """Product search. Exact matches grade 2, partial matches 1, as the dataset's authors rank them."""
+    def rows(name):
+        with (folder / name).open(newline="") as f:
+            return list(csv.DictReader(f, delimiter="\t"))
+
+    docs = []
+    for p in rows("product.csv"):
+        features = "\n".join(f"- {x.strip()}" for x in (p["product_features"] or "").split("|") if x.strip())
+        docs.append({"id": p["product_id"], "title": p["product_name"],
+                     "text": "\n\n".join(filter(None, (p["product_class"], p["product_description"], features)))})
+    grades = {"Exact": 2, "Partial": 1}
+    gold: dict[str, dict[str, int]] = {}
+    for r in rows("label.csv"):
+        if r["label"] in grades:
+            gold.setdefault(r["query_id"], {})[r["product_id"]] = grades[r["label"]]
+    questions = [{"id": q["query_id"], "text": q["query"], "gold": gold[q["query_id"]]}
+                 for q in rows("query.csv") if q["query_id"] in gold]
+    return docs, questions
+
+
+def load_longembed(folder):
+    docs = [{"id": d["doc_id"], "title": "", "text": d["text"]} for d in read_jsonl(folder / "corpus.jsonl")]
+    gold: dict[str, dict[str, int]] = {}
+    for r in read_jsonl(folder / "qrels.jsonl"):
+        gold.setdefault(r["qid"], {})[r["doc_id"]] = 1
+    questions = [{"id": q["qid"], "text": q["text"], "gold": gold[q["qid"]]}
+                 for q in read_jsonl(folder / "queries.jsonl") if q["qid"] in gold]
+    return docs, questions
+
+
 # --------------------------------------------------------------------------------- specs
 @dataclass(frozen=True)
 class Spec:
@@ -87,6 +144,7 @@ class Spec:
     revision: str
     files: dict         # local name -> path in the repository
     load: Callable
+    host: str = HUB
 
 
 BEIR_FILES = {"corpus.jsonl": "corpus.jsonl", "queries.jsonl": "queries.jsonl", "test.tsv": "qrels/test.tsv"}
@@ -121,6 +179,49 @@ SPECS = {
 }
 
 
+NO_LICENCE = "not stated: scores only, no text republished"
+COIR_FILES = {"corpus.jsonl": "corpus/corpus-00000-of-00001.parquet", "test.jsonl": "data/test-00000-of-00001.parquet",
+              "queries.jsonl": "queries/queries-00000-of-00001.parquet"}
+XQUAD = ("google/xquad", "51adfef1c1287aab1d2d91b5bead9bcfb9c68583")
+LONGEMBED = ("dwzhu/LongEmbed", "10039a580487dacecf79db69166e17ace3ede392")
+
+
+def longembed_files(name):
+    return {f"{part}.jsonl": f"{name}/{part}.jsonl" for part in ("corpus", "queries", "qrels")}
+
+
+SPECS |= {
+    "tatqa": Spec(
+        "tables", "tune", "financial report pages: tables with a few lines of text around them",
+        "CC BY 4.0", *RAGBENCH, ragbench_files("tatqa"), load_ragbench),
+    "cosqa": Spec(
+        "code", "tune", "web search questions answered by Python functions", NO_LICENCE,
+        "CoIR-Retrieval/cosqa", "0846fa3b963a21bead36e9fab61451fc83b777a6", COIR_FILES, load_coir),
+    "xquad-es": Spec(
+        "Spanish", "tune", "encyclopedia paragraphs in a language close to English", "CC BY-SA 4.0",
+        *XQUAD, {"validation.jsonl": "xquad.es/validation-00000-of-00001.parquet"}, load_xquad),
+    "xquad-hi": Spec(
+        "Hindi", "heldout", "encyclopedia paragraphs in a non-Latin script", "CC BY-SA 4.0",
+        *XQUAD, {"validation.jsonl": "xquad.hi/validation-00000-of-00001.parquet"}, load_xquad),
+    "finqa": Spec(
+        "tables", "heldout", "tables from annual reports, a different source than tatqa",
+        "CC BY 4.0", *RAGBENCH, ragbench_files("finqa"), load_ragbench),
+    "stackoverflow": Spec(
+        "code", "heldout", "programming questions and answers mixing prose and code", NO_LICENCE,
+        "CoIR-Retrieval/stackoverflow-qa", "67c8d0ffd93a57d311218b4cfaf323133e6579aa", COIR_FILES, load_coir),
+    "wands": Spec(
+        "products", "heldout", "a furniture catalogue with short shopping searches and graded matches", "MIT",
+        "wayfair/WANDS", "3b74dcf4ba29ab8ff3e6a50b5b09fc627cb882b5",
+        {f"{part}.csv": f"dataset/{part}.csv" for part in ("product", "query", "label")}, load_wands, GITHUB),
+    "2wikimqa": Spec(
+        "long documents", "heldout", "long articles where the answer sits in one passage", NO_LICENCE,
+        *LONGEMBED, longembed_files("2wikimqa"), load_longembed),
+    "qmsum": Spec(
+        "long documents", "heldout", "meeting transcripts: long, spoken, without headings", NO_LICENCE,
+        *LONGEMBED, longembed_files("qmsum"), load_longembed),
+}
+
+
 def names(selection: str) -> list[str]:
     """"tune", "heldout", "all", or a comma-separated list of set names."""
     if selection == "all":
@@ -147,7 +248,7 @@ def fetch(name: str) -> Path:
     for local, remote in spec.files.items():
         if (folder / local).exists():
             continue
-        url = HUB.format(repo=spec.repo, revision=spec.revision, path=remote)
+        url = spec.host.format(repo=spec.repo, revision=spec.revision, path=remote)
         print(f"  downloading {url}", flush=True)
         with urllib.request.urlopen(url) as r:
             blob = r.read()
@@ -160,4 +261,7 @@ def fetch(name: str) -> Path:
 
 
 def load(name: str):
-    return SPECS[name].load(fetch(name))
+    """(documents, questions), with an even sample of the questions when there are very many."""
+    docs, questions = SPECS[name].load(fetch(name))
+    step = max(1, -(-len(questions) // MAX_QUESTIONS))
+    return docs, questions[::step]
