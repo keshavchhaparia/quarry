@@ -102,13 +102,19 @@ def test_similarity_is_the_dense_cosine(index_id):
     assert by_content["unrelated zebra"] == pytest.approx(0.0, abs=1e-4)
 
 
-def test_ranking_and_score_unchanged(index_id):
-    # Fusion still uses rank only: rank r scores 1/(60 + r), and similarity
-    # follows the vector rank.
+def test_dense_scores_run_from_best_to_weakest_candidate(index_id):
     hits = _retrieve(index_id, k=3, hybrid_weight=0.0)
     assert [h.vector_rank for h in hits] == [1, 2, 3]
-    assert [h.score for h in hits] == pytest.approx([1 / 61, 1 / 62, 1 / 63])
-    assert [h.similarity for h in hits] == sorted([h.similarity for h in hits], reverse=True)
+    assert [h.score for h in hits] == pytest.approx([1.0, 0.7071, 0.0], abs=1e-3)
+
+
+def test_keywords_count_by_how_much_of_the_question_they_match(index_id):
+    # "zebra" is all of the first question but only part of the second, so it adds less there.
+    _add(index_id, "stripes grazing savanna", _unit(5))
+    def score_of_zebra(question):
+        return next(h.score for h in _retrieve(index_id, k=10, q=question) if h.content == "unrelated zebra")
+    assert score_of_zebra("zebra") == pytest.approx(1.0)
+    assert 0 < score_of_zebra("zebra stripes grazing savanna") < 0.5
 
 
 def test_keyword_only_hit_has_no_similarity(index_id):

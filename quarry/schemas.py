@@ -48,8 +48,8 @@ class IndexConfig(BaseModel):
         default_factory=lambda: {"name": "docling_hybrid", "params": {"max_tokens": 160}})
     enrich: dict = Field(default_factory=lambda: {"parent_child": False, "contextual": False})
     embedder: dict = Field(default_factory=lambda: {"name": "gte-base"})
-    # hybrid_weight is per-index, NOT global: equal-weight RRF measured 11-18% WORSE
-    # than dense-only on FiQA. The right value depends on the corpus.
+    # hybrid_weight: how much keywords count (retrieval/query.py). The default held up on every
+    # kind of data in experiments/benchmark; 0 turns keywords off.
     retrieval: dict = Field(
         default_factory=lambda: {"hybrid_weight": DEFAULT_HYBRID_WEIGHT, "k": 4,
                                  "candidates": 30, "expand_parents": True})

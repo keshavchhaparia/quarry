@@ -3,22 +3,24 @@
 Measured on a real KB (6,405 rows / 61 tenants, Railway-internal):
 
     vector only    1.63 ms wall / 0.16 ms server-side
-    hybrid + RRF   1.88 ms wall / 0.44 ms server-side
+    hybrid        1.88 ms wall / 0.44 ms server-side
 
 Of that 1.88ms, ~1.5ms is network and 0.44ms is Postgres. The query plan confirms an
 Index Scan on the tenant key returning ~105 rows in 0.024ms, fully cached.
 
-On hybrid weighting — read this before changing the default. Plain RRF weights both
-rankings EQUALLY, and on a corpus where BM25 is much weaker than dense that drags the
-good ranking down toward the bad one. Measured on BEIR FiQA with human relevance
-judgments, equal-weight fusion cost 11-18% nDCG@10:
+How the two rankings are combined. Each arm's scores are put on a scale from 0 to 1 and added:
 
-    bge-small  dense 0.5934 -> equal-weight hybrid 0.5267
-    gte-base   dense 0.6303 -> equal-weight hybrid 0.5178
+    dense     0 for the weakest of the candidates, 1 for the strongest
+    keywords  the chunk's BM25 score as a share of the best score those words could reach
 
-So hybrid_weight is a per-index config value, not a constant. The right value depends on
-the corpus: a KB full of SKUs, prices and error codes should weight keywords higher than
-a corpus of discursive prose. Set it to 0 to disable the keyword half entirely.
+The keyword share is what makes one weight work for different kinds of data: a long, loosely
+worded question matches a small share of its words anywhere and stays mostly semantic, while an
+error code or a product name that matches in full counts as much as the best dense hit. The
+earlier method, Reciprocal Rank Fusion, saw only positions, so a poor keyword match in first
+place counted as much as a perfect one. Measurements are in experiments/README.md.
+
+`hybrid_weight` sets how much keywords count. At the default, 0.25, a chunk with every keyword at
+its best counts as much as the best dense hit. 0 turns keywords off.
 """
 from __future__ import annotations
 
@@ -44,6 +46,9 @@ MAX_K = 50
 # behaves like the documented default.
 DEFAULT_HYBRID_WEIGHT = 0.25
 DEFAULT_CANDIDATES = 30
+# Turns hybrid_weight into the multiplier of the keyword share, so that the default means "equal".
+# Indexes store 0.25 from when ranks were fused; this keeps their stored value right.
+KEYWORD_SCALE = 1 / DEFAULT_HYBRID_WEIGHT
 
 
 def clamp_k(requested, configured=None):
@@ -109,8 +114,8 @@ class Hit:
     keyword_rank: int | None
     meta: dict
     # Dense cosine similarity of the matched chunk (the child, even when the parent's
-    # text is returned). `score` is RRF and depends only on rank, so the top hit scores
-    # the same for a perfect match and for noise; this is the field to threshold on.
+    # text is returned). `score` is relative to the other candidates of the same question, so
+    # the top hit scores high even for noise; this is the field to threshold on.
     # None for keyword-only hits, which never entered the dense candidate set.
     similarity: float | None = None
     # Cross-encoder score, set only when reranking was asked for; hits are then in this order.
@@ -142,15 +147,22 @@ WITH vec AS (
         LIMIT %(cand)s
     ) nearest
 ),
+words AS (
+    -- The question's words. Scores are stored best first, so the first is the most a word can add.
+    SELECT chunk_ids, scores, scores[1] AS best
+    FROM keyword_postings
+    WHERE %(kw_weight)s > 0 AND index_id = %(index_id)s
+      AND term = ANY(tsvector_to_array(keyword_terms(%(qtext)s)))
+),
 kw AS (
     -- BM25: every word's score per chunk is precomputed (migrations/004), so this only adds up.
-    SELECT id, row_number() OVER (ORDER BY kw_score DESC, id) AS rank
+    SELECT id, kw_score / (SELECT sum(best) FROM words) AS share,
+           row_number() OVER (ORDER BY kw_score DESC, id) AS rank
     FROM (
         SELECT p.id, sum(p.score) AS kw_score
-        FROM keyword_postings k
-        CROSS JOIN LATERAL unnest(k.chunk_ids, k.scores) AS p(id, score) {kw_filter_join}
-        WHERE %(kw_weight)s > 0 AND k.index_id = %(index_id)s
-          AND k.term = ANY(tsvector_to_array(keyword_terms(%(qtext)s))) {meta_filter}
+        FROM words w
+        CROSS JOIN LATERAL unnest(w.chunk_ids, w.scores) AS p(id, score) {kw_filter_join}
+        WHERE true {meta_filter}
         GROUP BY p.id
         ORDER BY kw_score DESC, p.id
         LIMIT %(cand)s
@@ -158,10 +170,12 @@ kw AS (
 ),
 fused AS (
     SELECT COALESCE(v.id, k.id) AS id,
-           COALESCE(1.0 / (%(rrf_k)s + v.rank), 0)
-             + %(kw_weight)s * COALESCE(1.0 / (%(rrf_k)s + k.rank), 0) AS score,
+           COALESCE(v.scaled, 0) + %(kw_weight)s * COALESCE(k.share, 0) AS score,
            v.rank AS vrank, k.rank AS krank, v.sim AS sim
-    FROM vec v FULL OUTER JOIN kw k USING (id)
+    FROM (
+        SELECT *, COALESCE((sim - min(sim) OVER ()) / NULLIF(max(sim) OVER () - min(sim) OVER (), 0), 1) AS scaled
+        FROM vec
+    ) v FULL OUTER JOIN kw k USING (id)
 )
 SELECT c.id                                  AS chunk_id,
        c.document_id                         AS document_id,
@@ -171,7 +185,7 @@ SELECT c.id                                  AS chunk_id,
 FROM fused f
 JOIN chunks c ON c.id = f.id
 LEFT JOIN chunks p ON p.id = c.parent_id AND %(expand_parents)s
-ORDER BY f.score DESC
+ORDER BY f.score DESC, f.id
 LIMIT %(k)s
 """
 
@@ -202,14 +216,13 @@ def retrieve(
     k: int = 4,
     hybrid_weight: float = DEFAULT_HYBRID_WEIGHT,
     candidates: int = 30,
-    rrf_k: int = 60,
     expand_parents: bool = True,
     metadata_filter: dict | None = None,
     mmr_lambda: float = 1.0,
     ann: bool = False,
 ) -> tuple[list[Hit], float]:
     """Returns (hits, elapsed_ms). One SQL statement: tenant filter, dense ranking,
-    keyword ranking, weighted RRF fusion, parent expansion.
+    keyword ranking, weighted fusion, parent expansion.
 
     mmr_lambda < 1.0 adds a diversity pass: over-fetch, then pick k results that cover
     DIFFERENT regions rather than crowding the best-matching one. Costs one extra round
@@ -225,8 +238,7 @@ def retrieve(
         "qtext": query_text,
         "k": k,
         "cand": candidates,
-        "kw_weight": float(hybrid_weight),
-        "rrf_k": rrf_k,
+        "kw_weight": float(hybrid_weight) * KEYWORD_SCALE,
         "expand_parents": expand_parents,
     }
 
@@ -292,7 +304,7 @@ def explain(index_id: str, embedding_dim: int, query_text: str,
     params = {
         "index_id": index_id, "qvec": _vec_literal(query_vector), "qtext": query_text,
         "k": kw.get("k", 4), "cand": kw.get("candidates", 30),
-        "kw_weight": kw.get("hybrid_weight", DEFAULT_HYBRID_WEIGHT), "rrf_k": kw.get("rrf_k", 60),
+        "kw_weight": kw.get("hybrid_weight", DEFAULT_HYBRID_WEIGHT) * KEYWORD_SCALE,
         "expand_parents": kw.get("expand_parents", True),
     }
     with conn() as c, c.cursor() as cur:

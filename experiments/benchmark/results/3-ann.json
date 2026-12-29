@@ -1,0 +1,68 @@
+{
+ "label": "3-ann",
+ "index": {
+  "chunker": {
+   "name": "recursive",
+   "params": {
+    "max_tokens": 200
+   }
+  }
+ },
+ "request": {},
+ "machine": {
+  "cpu": "Apple M5",
+  "cores": 10,
+  "torch_threads": 4
+ },
+ "sets": {
+  "wixqa": {
+   "kind": "help center",
+   "chunks": 16905,
+   "questions": 400,
+   "ndcg@10": 0.5806,
+   "recall@5": 0.7021,
+   "recall@10": 0.8033
+  },
+  "fiqa": {
+   "kind": "finance forum",
+   "chunks": 72332,
+   "questions": 648,
+   "ndcg@10": 0.3765,
+   "recall@5": 0.3605,
+   "recall@10": 0.4677
+  },
+  "techqa": {
+   "kind": "IT support notes",
+   "chunks": 12171,
+   "questions": 814,
+   "ndcg@10": 0.6431,
+   "recall@5": 0.7125,
+   "recall@10": 0.7827
+  },
+  "tatqa": {
+   "kind": "tables",
+   "chunks": 12940,
+   "questions": 992,
+   "ndcg@10": 0.2933,
+   "recall@5": 0.3087,
+   "recall@10": 0.3815
+  }
+ },
+ "average": {
+  "ndcg@10": [
+   0.4734,
+   0.4593,
+   0.4873
+  ],
+  "recall@5": [
+   0.521,
+   0.5045,
+   0.5371
+  ],
+  "recall@10": [
+   0.6088,
+   0.5931,
+   0.6242
+  ]
+ }
+}

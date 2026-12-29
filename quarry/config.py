@@ -75,8 +75,10 @@ class Settings(BaseSettings):
     # scored the same as keeping all of them on indexes of 12,000 and 17,000 chunks.
     keyword_max_postings: int = 2000
 
-    # approximate vector search, built by itself for large indexes only (ingest/ann.py)
-    ann_min_chunks: int = 10_000
+    # Approximate vector search, built by itself for large indexes only (ingest/ann.py). At 13,000
+    # chunks it lost 0.0025 nDCG@10 on near-identical tables to save 6 ms; at 72,000 it lost 0.0016
+    # and saved 31 ms.
+    ann_min_chunks: int = 50_000
     ann_ef_search: int = 200             # how widely each question searches; higher is more exact
     ann_build_memory: str = "512MB"      # Postgres maintenance_work_mem while building
 

@@ -60,8 +60,8 @@ That split buys three things that are otherwise impossible:
 4. One SQL statement:                             ~3 ms p50
      a. filter to this index's chunks             a btree lookup, then an exact scan
      b. dense arm:   rank by cosine similarity, top 30
-     c. keyword arm: rank by ts_rank_cd over an OR query, top 30
-     d. fuse the two rankings with weighted Reciprocal Rank Fusion
+     c. keyword arm: rank by BM25, scored when the index was built, top 30
+     d. put both arms on a 0 to 1 scale and add them
 5. Optionally diversify (MMR) and expand parents, then return the top k
    end to end, server side                        25.5 ms p50, 41.5 ms p95
 ```
@@ -392,7 +392,7 @@ All configuration is environment-driven. See [`.env.example`](.env.example) for 
 | `QUARRY_KEYWORD_K1` | `1.5` | BM25: how fast repeating a word stops adding to a chunk's score. Applied when an index is built. |
 | `QUARRY_KEYWORD_B` | `0.75` | BM25: how much long chunks are marked down. Applied when an index is built. |
 | `QUARRY_KEYWORD_MAX_POSTINGS` | `2000` | Chunks kept per word, best first. Bounds the cost of a common word at any index size. |
-| `QUARRY_ANN_MIN_CHUNKS` | `10000` | An index with at least this many chunks gets an approximate (HNSW) vector index when it is built. Smaller ones are searched exactly. |
+| `QUARRY_ANN_MIN_CHUNKS` | `50000` | An index with at least this many chunks gets an approximate (HNSW) vector index when it is built. Smaller ones are searched exactly. |
 | `QUARRY_ANN_EF_SEARCH` | `200` | How widely a question searches the approximate index. Higher is closer to exact, and slower. |
 | `QUARRY_ANN_BUILD_MEMORY` | `512MB` | Postgres memory (`maintenance_work_mem`) for building it. |
 
