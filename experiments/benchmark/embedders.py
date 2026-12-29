@@ -13,17 +13,15 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import sys
 import time
 
 import numpy as np
 
 import public_data
+import stack  # noqa: F401  (puts `quarry` on the path)
 from scoring import mean_interval, percentiles, score
-from stack import REPO
 from vector_cache import VectorCache
 
-sys.path.insert(0, str(REPO))
 from quarry.adapters import embedders as _shipped  # noqa: F401  (registers the shipped ones)
 from quarry.adapters.base import EMBEDDERS
 from quarry.adapters.embedders.sentence_transformer import _STBase

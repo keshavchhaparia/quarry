@@ -32,8 +32,15 @@ def fake_model(monkeypatch):
 async def test_reorders_the_pool_and_keeps_the_rest_after_it(fake_model, monkeypatch):
     monkeypatch.setenv("QUARRY_RERANK_POOL", "3")
     hits = await rerank.rerank("q", [hit(n) for n in range(1, 6)], k=4)
-    assert [h.chunk_id for h in hits] == [3, 2, 1, 4]
-    assert [h.rerank_score for h in hits] == [3.0, 2.0, 1.0, None]
+    assert sorted(h.chunk_id for h in hits[:3]) == [1, 2, 3] and hits[3].chunk_id == 4
+    assert {h.chunk_id: h.rerank_score for h in hits} == {1: 1.0, 2: 2.0, 3: 3.0, 4: None}
+
+
+def test_both_rankings_have_a_say():
+    # The reranker's favourite rises, but a chunk both rankings like beats one that only one likes.
+    assert rerank.blended_order([5.0, 1.0, 0.0, 9.0]) == [0, 3, 1, 2]
+    assert rerank.blended_order([9.0, 1.0, 5.0]) == [0, 1, 2]        # a tie keeps the first-stage order
+    assert rerank.blended_order([]) == []
 
 
 async def test_the_model_reads_the_heading_too(fake_model):
@@ -71,4 +78,4 @@ def test_index_or_request_turns_it_on(fake_model, index_setting, request_setting
             response = client.post("/v1/retrieve", json=body, headers={"Authorization": "Bearer test-token"}).json()
     assert ("rerank" in response["timings_ms"]) is expected
     assert asked_for["k"] == (10 if expected else 2)
-    assert [h["chunk_id"] for h in response["hits"]] == ([10, 9] if expected else [1, 2])
+    assert [h["chunk_id"] for h in response["hits"]] == ([1, 10] if expected else [1, 2])

@@ -56,8 +56,25 @@ async def warm() -> None:
     await asyncio.to_thread(lambda: _get().score("warm up", ["warm up"]))
 
 
+# How fast a place in either ranking loses value: with 10, first place is worth about twice eleventh.
+BLEND_K = 10
+
+
+def blended_order(scores: list[float]) -> list[int]:
+    """Positions of the candidates, best first, from their first-stage order and the reranker's scores.
+
+    `scores` is in first-stage order. Both rankings count the same. Letting the reranker decide alone
+    was worse with every model we measured but the best, and lost whole kinds of data with some.
+    """
+    by_reranker = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)
+    value = [1 / (BLEND_K + place) for place in range(len(scores))]
+    for place, i in enumerate(by_reranker):
+        value[i] += 1 / (BLEND_K + place)
+    return sorted(range(len(scores)), key=lambda i: value[i], reverse=True)
+
+
 async def rerank(query: str, hits: list, k: int) -> list:
-    """The best k hits after the cross-encoder reorders the first `rerank_pool` of them.
+    """The best k hits after the cross-encoder has its say on the first `rerank_pool` of them.
 
     Hits past the pool keep their place after it and have no `rerank_score`. Loading and scoring
     run in a worker thread, so fast requests are not held up meanwhile.
@@ -68,4 +85,4 @@ async def rerank(query: str, hits: list, k: int) -> list:
     scores = await asyncio.to_thread(lambda: _get().score(query, passages))
     for hit, value in zip(pool, scores):
         hit.rerank_score = value
-    return (sorted(pool, key=lambda h: h.rerank_score, reverse=True) + rest)[:k]
+    return ([pool[i] for i in blended_order(scores)] + rest)[:k]

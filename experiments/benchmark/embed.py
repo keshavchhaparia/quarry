@@ -11,7 +11,7 @@ import argparse
 import os
 import time
 
-import embedders  # noqa: F401  (registers the candidates, and puts `quarry` on the path)
+import embedders  # noqa: F401  (registers the candidates)
 import public_data
 from bench import INDEX, as_markdown
 from vector_cache import VectorCache

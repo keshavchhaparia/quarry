@@ -6,8 +6,9 @@
 
 Candidates come from the running service: the top 30 chunks of the default (fast) path. They are saved
 once, so every model re-scores exactly the same chunks. A cross-encoder scores each chunk on its
-own, so one pass over 30 gives the result for every smaller depth. Chunks past the depth keep
-their first-stage order.
+own, so one pass over 30 gives the result for every smaller depth. The new order blends the model's
+with the first stage's, as the service does; `alone` is the gain if the model decided by itself.
+Chunks past the depth keep their first-stage order.
 """
 from __future__ import annotations
 
@@ -22,6 +23,8 @@ import numpy as np
 import public_data
 from bench import DEPTH, INDEX, RESULTS, ask, build, upload
 from scoring import mean_interval, percentiles, score
+
+from quarry.retrieval.rerank import blended_order
 
 DEPTHS = (10, 20, 30)
 QUESTIONS = 200                 # an even sample per set
@@ -85,6 +88,7 @@ def update(model, values):
 def score_model(args):
     data, encoder = candidates(public_data.names(args.sets)), None
     gains = {depth: {} for depth in DEPTHS}
+    alone = {depth: {} for depth in DEPTHS}
     after = {depth: {} for depth in DEPTHS}
     before = {}
     for name, rows in data.items():
@@ -103,13 +107,16 @@ def score_model(args):
         base = np.array([ndcg(r, range(len(r["hits"]))) for r in rows])
         before[name] = round(float(base.mean()), 4)
         for depth in DEPTHS:
-            values = np.array([ndcg(r, [*np.argsort(-np.array(s[:depth]), kind="stable"),
-                                        *range(min(depth, len(r["hits"])), len(r["hits"]))])
-                               for r, s in zip(rows, scores)])
+            def measure(order):
+                return np.array([ndcg(r, [*order(s[:depth]), *range(len(s[:depth]), len(r["hits"]))])
+                                 for r, s in zip(rows, scores)])
+            values = measure(blended_order)
             gains[depth][name], after[depth][name] = values - base, round(float(values.mean()), 4)
+            alone[depth][name] = measure(lambda s: np.argsort(-np.array(s), kind="stable")) - base
         print(name, before[name], {d: after[d][name] for d in DEPTHS}, flush=True)
     quality = {str(d): {"sets": after[d], "average": round(float(np.mean(list(after[d].values()))), 4),
-                        "gain": [round(x, 4) for x in mean_interval(list(gains[d].values()))]} for d in DEPTHS}
+                        "gain": [round(x, 4) for x in mean_interval(list(gains[d].values()))],
+                        "gain_alone": round(mean_interval(list(alone[d].values()))[0], 4)} for d in DEPTHS}
     update("none", {"sets": before, "average": round(float(np.mean(list(before.values()))), 4)})
     update(args.model, {"quality": quality})
     print({d: q["gain"] for d, q in quality.items()})
@@ -134,15 +141,15 @@ def time_model(args):
 def table(_):
     results = json.loads(OUTPUT.read_text())
     base = results["none"]
-    print("| reranker | depth | " + " | ".join(base["sets"]) + " | average | gain (95% interval) | added ms on CPU, p50 / p95 | on Apple GPU |")
-    print("|---" * (len(base["sets"]) + 6) + "|")
-    print("| none | | " + " | ".join(f"{v:.3f}" for v in base["sets"].values()) + f" | {base['average']:.3f} | | | |")
+    print("| reranker | depth | " + " | ".join(base["sets"]) + " | average | gain (95% interval) | gain alone | added ms on CPU, p50 / p95 | on Apple GPU |")
+    print("|---" * (len(base["sets"]) + 7) + "|")
+    print("| none | | " + " | ".join(f"{v:.3f}" for v in base["sets"].values()) + f" | {base['average']:.3f} | | | | |")
     for model, r in results.items():
         for depth, q in r.get("quality", {}).items():
             ms = [r.get(f"{device}_ms", {}).get(depth) for device in ("cpu", "mps")]
             gain, low, high = q["gain"]
             print(f"| {model} | {depth} | " + " | ".join(f"{v:.3f}" for v in q["sets"].values())
-                  + f" | {q['average']:.3f} | {gain:+.3f} ({low:+.3f} to {high:+.3f}) | "
+                  + f" | {q['average']:.3f} | {gain:+.3f} ({low:+.3f} to {high:+.3f}) | {q['gain_alone']:+.3f} | "
                   + " | ".join(f"{m['p50']:.0f} / {m['p95']:.0f}" if m else "not measured" for m in ms) + " |")
 
 
