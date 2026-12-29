@@ -1,0 +1,38 @@
+{
+ "gte-base": {
+  "ndcg@10": {
+   "wixqa": 0.5555,
+   "fiqa": 0.4014
+  }
+ },
+ "bge-small": {
+  "ndcg@10": {
+   "wixqa": 0.5358,
+   "fiqa": 0.4014
+  },
+  "gain_over_gte-base": [
+   -0.0099,
+   -0.0247,
+   0.0051
+  ],
+  "gain_sets": [
+   "wixqa",
+   "fiqa"
+  ]
+ },
+ "modernbert-embed": {
+  "ndcg@10": {
+   "wixqa": 0.6035,
+   "fiqa": 0.4041
+  },
+  "gain_over_gte-base": [
+   0.0254,
+   0.011,
+   0.0405
+  ],
+  "gain_sets": [
+   "wixqa",
+   "fiqa"
+  ]
+ }
+}

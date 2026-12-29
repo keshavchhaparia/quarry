@@ -11,6 +11,7 @@ import argparse
 import os
 import time
 
+import embedders  # noqa: F401  (registers the candidates, and puts `quarry` on the path)
 import public_data
 from bench import INDEX, as_markdown
 from vector_cache import VectorCache
@@ -35,7 +36,6 @@ def main():
     parser.add_argument("--device", default="cpu")
     args = parser.parse_args()
     os.environ["QUARRY_EMBED_DEVICE"] = args.device
-    import embedders  # noqa: F401  (registers the candidates as well as the shipped embedders)
     from quarry.adapters.base import EMBEDDERS
     embedder = EMBEDDERS.create(args.embedder)
     cache = VectorCache(public_data.CACHE / "vectors", args.embedder)
