@@ -1,7 +1,7 @@
-"""What a reranker adds to nDCG@10, and what it costs per query on this machine's CPU.
+"""What a reranker adds to nDCG@10, and what it costs per query on this machine.
 
     python rerankers.py score   <model> [--sets tune] [--device mps]   quality, any device
-    python rerankers.py time    <model> [--threads 4]                  latency, always on CPU
+    python rerankers.py time    <model> [--device mps]                 latency, on a quiet machine
     python rerankers.py table                                          both, as markdown
 
 Candidates come from the running service: the top 30 chunks of the default (fast) path. They are saved
@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import time
 
@@ -24,7 +25,7 @@ from scoring import mean_interval, percentiles, score
 
 DEPTHS = (10, 20, 30)
 QUESTIONS = 200                 # an even sample per set
-TIMED = 30                      # questions per depth, from the longest-text set
+TIMED = 15                      # questions per depth, from the longest-text set
 MAX_LENGTH = 512
 FOLDER = public_data.CACHE / "rerank"
 OUTPUT = RESULTS / "rerankers.json"
@@ -115,9 +116,8 @@ def score_model(args):
 
 
 def time_model(args):
-    import os
     rows = candidates(["techqa"])["techqa"][:TIMED]
-    encoder = load_model(args.model, "cpu", args.threads)
+    encoder = load_model(args.model, args.device, args.threads)
     encoder.predict([("warm up", "warm up")] * 4)
     latency = {}
     for depth in DEPTHS:
@@ -127,23 +127,23 @@ def time_model(args):
             encoder.predict([(r["text"], h["passage"]) for h in r["hits"][:depth]], batch_size=32)
             ms.append((time.perf_counter() - t0) * 1000)
         latency[str(depth)] = percentiles(ms)
-    update(args.model, {"cpu_ms": latency, "threads": args.threads, "load_average": round(os.getloadavg()[0], 1)})
+    update(args.model, {f"{args.device}_ms": latency, "threads": args.threads, "load_average": round(os.getloadavg()[0], 1)})
     print(args.model, latency)
 
 
 def table(_):
     results = json.loads(OUTPUT.read_text())
     base = results["none"]
-    print("| reranker | depth | " + " | ".join(base["sets"]) + " | average | gain (95% interval) | added ms, p50 / p95 |")
-    print("|---" * (len(base["sets"]) + 5) + "|")
-    print("| none | | " + " | ".join(f"{v:.3f}" for v in base["sets"].values()) + f" | {base['average']:.3f} | | |")
+    print("| reranker | depth | " + " | ".join(base["sets"]) + " | average | gain (95% interval) | added ms on CPU, p50 / p95 | on Apple GPU |")
+    print("|---" * (len(base["sets"]) + 6) + "|")
+    print("| none | | " + " | ".join(f"{v:.3f}" for v in base["sets"].values()) + f" | {base['average']:.3f} | | | |")
     for model, r in results.items():
         for depth, q in r.get("quality", {}).items():
-            ms = r.get("cpu_ms", {}).get(depth)
+            ms = [r.get(f"{device}_ms", {}).get(depth) for device in ("cpu", "mps")]
             gain, low, high = q["gain"]
             print(f"| {model} | {depth} | " + " | ".join(f"{v:.3f}" for v in q["sets"].values())
                   + f" | {q['average']:.3f} | {gain:+.3f} ({low:+.3f} to {high:+.3f}) | "
-                  + (f"{ms['p50']:.0f} / {ms['p95']:.0f} |" if ms else "not measured |"))
+                  + " | ".join(f"{m['p50']:.0f} / {m['p95']:.0f}" if m else "not measured" for m in ms) + " |")
 
 
 def main():
@@ -156,6 +156,7 @@ def main():
     p.set_defaults(do=score_model)
     p = commands.add_parser("time")
     p.add_argument("model")
+    p.add_argument("--device", default="cpu")
     p.add_argument("--threads", type=int, default=4)
     p.set_defaults(do=time_model)
     commands.add_parser("table").set_defaults(do=table)

@@ -17,6 +17,7 @@ from bench import INDEX, as_markdown
 from vector_cache import VectorCache
 
 SAVE_EVERY = 1024
+LONG_TEXT, LONG_BATCH = 1500, 8      # characters; long texts in big batches do not fit in GPU memory
 
 
 def chunks_of(docs):
@@ -43,11 +44,12 @@ def main():
         texts = list(dict.fromkeys(text for text, _ in chunks_of(public_data.load(name)[0])))
         missing = [t for t, v in zip(texts, cache.get(texts)) if v is None]
         missing.sort(key=len)                     # similar lengths together: little padding
-        t0 = time.time()
-        for i in range(0, len(missing), SAVE_EVERY):
-            part = missing[i:i + SAVE_EVERY]
+        to_embed, t0 = len(missing), time.time()
+        while missing:
+            size = LONG_BATCH if len(missing[min(SAVE_EVERY, len(missing)) - 1]) > LONG_TEXT else SAVE_EVERY
+            part, missing = missing[:size], missing[size:]
             cache.put(part, embedder.encode(part))
-        print(f"{args.embedder} {name}: {len(texts)} chunks, {len(missing)} embedded in {time.time() - t0:.0f}s", flush=True)
+        print(f"{args.embedder} {name}: {len(texts)} chunks, {to_embed} embedded in {time.time() - t0:.0f}s", flush=True)
 
 
 if __name__ == "__main__":
