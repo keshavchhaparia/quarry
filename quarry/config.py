@@ -58,6 +58,13 @@ class Settings(BaseSettings):
     ingest_embed_batch: int = 64
     ingest_concurrency: int = 1
 
+    # keyword search (BM25, scored when an index is built)
+    keyword_k1: float = 1.5              # how fast repeating a word stops adding to the score
+    keyword_b: float = 0.75              # how much long chunks are marked down
+    # Chunks kept per word, best first. Bounds the cost of a common word at any index size; 2,000
+    # scored the same as keeping all of them on indexes of 12,000 and 17,000 chunks.
+    keyword_max_postings: int = 2000
+
     # api — empty by default; set QUARRY_API_TOKENS explicitly outside local profile.
     api_tokens: str = ""
     # Required outside local for /answer (voice platforms' custom actions cannot send Authorization headers).

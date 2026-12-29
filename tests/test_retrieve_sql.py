@@ -33,6 +33,14 @@ def _lit(v: np.ndarray) -> str:
     return "[" + ",".join(f"{x:.6f}" for x in v) + "]"
 
 
+def _score_keywords(index_id: str) -> None:
+    from quarry.db import conn
+    from quarry.ingest.pipeline import build_keyword_postings
+    with conn() as c, c.cursor() as cur:
+        build_keyword_postings(cur, index_id)
+        c.commit()
+
+
 @pytest.fixture
 def index_id(monkeypatch):
     assert urlparse(URL).hostname in ("localhost", "127.0.0.1", "::1"), \
@@ -71,6 +79,7 @@ def index_id(monkeypatch):
                             (idx, doc, content)).fetchone()[0]
             c.execute(f"INSERT INTO chunk_vectors_{DIM} (chunk_id, index_id, embedding) "
                       "VALUES (%s, %s, %s::vector)", (cid, idx, _lit(vec)))
+    _score_keywords(idx)
     yield idx
 
     db.close_pool()
@@ -128,6 +137,7 @@ def _add(index_id: str, content: str, vec, meta: str = "{}") -> int:
         if vec is not None:
             c.execute(f"INSERT INTO chunk_vectors_{DIM} (chunk_id, index_id, embedding) "
                       "VALUES (%s, %s, %s::vector)", (cid, index_id, _lit(vec)))
+    _score_keywords(index_id)
     return cid
 
 
@@ -140,9 +150,68 @@ def test_metadata_filter_applies_to_both_arms(index_id):
 
 
 def test_parent_chunks_are_never_ranked(index_id):
-    _add(index_id, "zebra zebra zebra parent", None)
+    import psycopg
+    parent = _add(index_id, "zebra zebra zebra parent", None)
+    with psycopg.connect(URL, autocommit=True) as c:
+        c.execute("UPDATE quarry.chunks SET parent_id = %s WHERE index_id = %s AND id <> %s",
+                  (parent, index_id, parent))
+    _score_keywords(index_id)
     hits = _retrieve(index_id, k=10, hybrid_weight=1.0, q="zebra")
     assert "zebra zebra zebra parent" not in [h.content for h in hits]
+
+
+def test_a_rare_word_beats_a_repeated_common_one(index_id):
+    for i in range(6):
+        _add(index_id, f"page page page page number {i}", _unit(10 + i))
+    _add(index_id, "error 404 on this page", _unit(20))
+    hits = _retrieve(index_id, k=10, hybrid_weight=1.0, q="404 page")
+    assert next(h for h in hits if h.keyword_rank == 1).content == "error 404 on this page"
+
+
+def test_keyword_scores_match_bm25(index_id):
+    import math
+
+    from quarry.db import conn
+    with conn() as c, c.cursor() as cur:
+        cur.execute("SELECT scores FROM keyword_postings WHERE index_id = %s AND term = 'zebra'", (index_id,))
+        scores = cur.fetchone()["scores"]
+    # three chunks of two words each, "zebra" once in one of them: length equals the mean
+    idf = math.log(1 + (3 - 1 + 0.5) / (1 + 0.5))
+    assert scores == pytest.approx([idf * 2.5 / (1 + 1.5)])
+
+
+def test_words_outside_ascii_are_searchable(index_id):
+    _add(index_id, "restablecer la contraseña", _unit(5))
+    _add(index_id, "पासवर्ड बदलें", _unit(6))
+    for q in ("contraseña", "पासवर्ड"):
+        top = next(h for h in _retrieve(index_id, k=10, hybrid_weight=1.0, q=q) if h.keyword_rank == 1)
+        assert q in top.content
+
+
+def test_common_words_keep_only_their_best_chunks(index_id, monkeypatch):
+    from quarry.config import settings
+    from quarry.db import conn
+    monkeypatch.setenv("QUARRY_KEYWORD_MAX_POSTINGS", "2")
+    settings.cache_clear()
+    for i in range(4):
+        _add(index_id, "invoice " * (i + 1) + "x" * i, _unit(30 + i))
+    with conn() as c, c.cursor() as cur:
+        cur.execute("SELECT chunk_ids, scores FROM keyword_postings WHERE index_id = %s "
+                    "AND term = 'invoic'", (index_id,))
+        row = cur.fetchone()
+    assert len(row["chunk_ids"]) == 2 and row["scores"] == sorted(row["scores"], reverse=True)
+
+
+def test_backfill_covers_old_indexes_once(index_id):
+    import psycopg
+
+    from quarry.ingest.pipeline import backfill_keyword_postings
+    with psycopg.connect(URL, autocommit=True) as c:
+        c.execute("DELETE FROM quarry.keyword_postings WHERE index_id = %s", (index_id,))
+        c.execute("UPDATE quarry.indexes SET chunk_count = 3 WHERE id = %s", (index_id,))
+    assert backfill_keyword_postings() >= 1
+    assert backfill_keyword_postings() == 0
+    assert _retrieve(index_id, k=3, hybrid_weight=1.0, q="zebra")
 
 
 def test_vectors_are_stored_in_the_row(index_id):

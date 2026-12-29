@@ -137,6 +137,27 @@ def load_parsed(doc_row: dict) -> ParsedDoc:
 
 
 # --------------------------------------------------------------------------- build
+def build_keyword_postings(cur, index_id: str) -> None:
+    """Score every word of an index's chunks for BM25 (migrations/004_keyword_postings.sql)."""
+    cfg = settings()
+    cur.execute("SELECT build_keyword_postings(%s, %s, %s, %s)",
+                (index_id, cfg.keyword_k1, cfg.keyword_b, cfg.keyword_max_postings))
+
+
+def backfill_keyword_postings() -> int:
+    """Give indexes built before BM25 their keyword scores. Returns how many needed it."""
+    with conn() as c, c.cursor() as cur:
+        # The API and the worker both migrate at boot: one does the work, the other waits.
+        cur.execute("SELECT pg_advisory_xact_lock(hashtext('quarry:keyword_postings'))")
+        cur.execute("SELECT id FROM indexes i WHERE status = 'ready' AND chunk_count > 0 "
+                    "AND NOT EXISTS (SELECT 1 FROM keyword_postings k WHERE k.index_id = i.id)")
+        missing = [row["id"] for row in cur.fetchall()]
+        for index_id in missing:
+            build_keyword_postings(cur, index_id)
+        c.commit()
+    return len(missing)
+
+
 def build_index(index_id: str) -> dict:
     """Chunk, enrich and embed every ready document in the collection into this index."""
     t0 = time.perf_counter()
@@ -260,6 +281,10 @@ def build_index(index_id: str) -> dict:
                 c.commit()
             total_chunks += len(ids)
 
+        with conn() as c, c.cursor() as cur:
+            build_keyword_postings(cur, index_id)
+            c.commit()
+
         elapsed = time.perf_counter() - t0
         with conn() as c, c.cursor() as cur:
             cur.execute(
@@ -267,6 +292,7 @@ def build_index(index_id: str) -> dict:
                 "build_seconds=%s, built_at=now() WHERE id=%s",
                 (total_chunks, len(docs), elapsed, index_id))
             cur.execute(f"ANALYZE {vtable}")
+            cur.execute("ANALYZE keyword_postings")
             c.commit()
         return {"index_id": index_id, "chunks": total_chunks, "documents": len(docs),
                 "seconds": round(elapsed, 2)}

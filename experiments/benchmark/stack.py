@@ -17,7 +17,8 @@ import psycopg
 
 from public_data import CACHE
 
-REPO = Path(__file__).resolve().parents[2]
+# The checkout whose `quarry` package is run. Point it at another worktree to measure older code.
+REPO = Path(os.environ.get("QUARRY_BENCH_CODE", Path(__file__).resolve().parents[2]))
 PG_PORT, REDIS_PORT, API_PORT, WORKER_PORT = 55481, 56481, 18481, 18482
 DATABASE_URL = f"postgresql://postgres:local@127.0.0.1:{PG_PORT}/quarry"
 API = f"http://127.0.0.1:{API_PORT}"

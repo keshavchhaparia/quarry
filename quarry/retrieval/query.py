@@ -22,7 +22,6 @@ a corpus of discursive prose. Set it to 0 to disable the keyword half entirely.
 """
 from __future__ import annotations
 
-import re
 import time
 from dataclasses import dataclass
 
@@ -126,33 +125,6 @@ def _vec_literal(v: np.ndarray) -> str:
     return "[" + ",".join(f"{x:.6f}" for x in v) + "]"
 
 
-# Stopwords are dropped so they do not dilute the OR query.
-_STOP = {
-    "a", "an", "the", "is", "are", "was", "were", "be", "been", "am", "do", "does", "did",
-    "what", "which", "who", "whom", "when", "where", "why", "how", "i", "you", "he", "she",
-    "it", "we", "they", "my", "your", "of", "to", "in", "on", "for", "with", "at", "by",
-    "from", "as", "and", "or", "if", "then", "than", "that", "this", "these", "those",
-    "can", "could", "should", "would", "will", "shall", "may", "might", "please", "me",
-}
-
-
-def keyword_query(text: str) -> str:
-    """Build an OR-semantics query string for websearch_to_tsquery.
-
-    CRITICAL: plainto_tsquery and websearch_to_tsquery both use AND semantics — EVERY term
-    must appear in the same chunk. A natural caller question has 7+ terms, so the keyword
-    half matches NOTHING and hybrid search silently does nothing at all. Measured on a real
-    index: 'escalation' matched 8 chunks, 'escalation human' matched 0.
-
-    BM25 — the behaviour we actually want — scores a document containing ANY query term and
-    weights rare terms higher. OR semantics is the Postgres equivalent. websearch_to_tsquery
-    understands the literal word OR, and sanitises arbitrary input, so this stays injection-safe.
-    """
-    terms = [t for t in re.findall(r"[A-Za-z0-9][A-Za-z0-9'\-]*", text.lower())
-             if t not in _STOP and len(t) > 1]
-    return " OR ".join(dict.fromkeys(terms))     # dedupe, preserve order
-
-
 # Each arm reads only the table and columns it ranks. An earlier version joined chunks and
 # vectors into one shared CTE; Postgres wrote that out, vectors and text included, on every
 # query, and on a 17,000-chunk index the copy cost several times more than the ranking.
@@ -169,15 +141,16 @@ WITH vec AS (
     ) nearest
 ),
 kw AS (
+    -- BM25: every word's score per chunk is precomputed (migrations/004), so this only adds up.
     SELECT id, row_number() OVER (ORDER BY kw_score DESC, id) AS rank
     FROM (
-        -- Joining the vector table keeps out parent chunks, which are stored but not searchable.
-        SELECT c.id, ts_rank_cd(c.tsv, q) AS kw_score
-        FROM websearch_to_tsquery('english', %(qkw)s) q, chunks c
-        JOIN {vtable} v ON v.chunk_id = c.id
-        WHERE %(kw_weight)s > 0 AND %(qkw)s <> ''
-          AND c.index_id = %(index_id)s AND c.tsv @@ q {meta_filter}
-        ORDER BY kw_score DESC, c.id
+        SELECT p.id, sum(p.score) AS kw_score
+        FROM keyword_postings k
+        CROSS JOIN LATERAL unnest(k.chunk_ids, k.scores) AS p(id, score) {kw_filter_join}
+        WHERE %(kw_weight)s > 0 AND k.index_id = %(index_id)s
+          AND k.term = ANY(tsvector_to_array(keyword_terms(%(qtext)s))) {meta_filter}
+        GROUP BY p.id
+        ORDER BY kw_score DESC, p.id
         LIMIT %(cand)s
     ) matched
 ),
@@ -202,9 +175,11 @@ LIMIT %(k)s
 
 
 def _sql(vtable: str, meta_filter: str = "") -> str:
-    """The retrieval statement. The dense arm needs `chunks` only to filter on metadata."""
-    join = "JOIN chunks c ON c.id = v.chunk_id" if meta_filter else ""
-    return SQL.format(vtable=vtable, meta_filter=meta_filter, vec_filter_join=join)
+    """The retrieval statement. The arms need `chunks` only to filter on metadata."""
+    return SQL.format(
+        vtable=vtable, meta_filter=meta_filter,
+        vec_filter_join="JOIN chunks c ON c.id = v.chunk_id" if meta_filter else "",
+        kw_filter_join="JOIN chunks c ON c.id = p.id" if meta_filter else "")
 
 
 def retrieve(
@@ -235,7 +210,6 @@ def retrieve(
         "index_id": index_id,
         "qvec": _vec_literal(query_vector),
         "qtext": query_text,
-        "qkw": keyword_query(query_text),
         "k": k,
         "cand": candidates,
         "kw_weight": float(hybrid_weight),
@@ -305,7 +279,7 @@ def explain(index_id: str, embedding_dim: int, query_text: str,
     vtable = vector_table_name(embedding_dim)
     params = {
         "index_id": index_id, "qvec": _vec_literal(query_vector), "qtext": query_text,
-        "qkw": keyword_query(query_text), "k": kw.get("k", 4), "cand": kw.get("candidates", 30),
+        "k": kw.get("k", 4), "cand": kw.get("candidates", 30),
         "kw_weight": kw.get("hybrid_weight", DEFAULT_HYBRID_WEIGHT), "rrf_k": kw.get("rrf_k", 60),
         "expand_parents": kw.get("expand_parents", True),
     }
