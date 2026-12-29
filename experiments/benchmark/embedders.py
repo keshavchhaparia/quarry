@@ -33,7 +33,6 @@ CANDIDATES = {      # name: (model, dimensions, query prefix, passage prefix), p
     "gte-modernbert": ("Alibaba-NLP/gte-modernbert-base", 768, "", ""),
     "arctic-m": ("Snowflake/snowflake-arctic-embed-m", 768,
                  "Represent this sentence for searching relevant passages: ", ""),
-    "granite-small": ("ibm-granite/granite-embedding-small-english-r2", 384, "", ""),
     "granite-multilingual": ("ibm-granite/granite-embedding-97m-multilingual-r2", 384, "", ""),
 }
 for _name, (_model, _dim, _query, _passage) in CANDIDATES.items():

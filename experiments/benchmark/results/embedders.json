@@ -9,6 +9,12 @@
    "tatqa": 0.253,
    "cosqa": 0.3049,
    "techqa": 0.6197
+  },
+  "cpu_ms": {
+   "p50": 20.7,
+   "p95": 29.7,
+   "threads": 4,
+   "load_average": 2.2
   }
  },
  "bge-small": {
@@ -24,7 +30,13 @@
   "gain_sets": [
    "wixqa",
    "fiqa"
-  ]
+  ],
+  "cpu_ms": {
+   "p50": 8.6,
+   "p95": 11.6,
+   "threads": 4,
+   "load_average": 2.1
+  }
  },
  "modernbert-embed": {
   "ndcg@10": {
@@ -51,6 +63,59 @@
    "tatqa",
    "cosqa",
    "techqa"
+  ],
+  "cpu_ms": {
+   "p50": 28.6,
+   "p95": 41.7,
+   "threads": 4,
+   "load_average": 2.4
+  }
+ },
+ "gte-modernbert": {
+  "cpu_ms": {
+   "p50": 26.5,
+   "p95": 40.1,
+   "threads": 4,
+   "load_average": 2.5
+  }
+ },
+ "granite-small": {
+  "cpu_ms": {
+   "p50": 9.1,
+   "p95": 12.3,
+   "threads": 4,
+   "load_average": 2.1
+  },
+  "ndcg@10": {
+   "wixqa": 0.6014,
+   "emanual": 0.8034,
+   "scifact": 0.742,
+   "xquad-es": 0.81,
+   "tatqa": 0.2489,
+   "cosqa": 0.6323,
+   "techqa": 0.6648
+  },
+  "gain_over_gte-base": [
+   0.0553,
+   0.0471,
+   0.0634
+  ],
+  "gain_sets": [
+   "wixqa",
+   "emanual",
+   "scifact",
+   "xquad-es",
+   "tatqa",
+   "cosqa",
+   "techqa"
   ]
+ },
+ "granite-multilingual": {
+  "cpu_ms": {
+   "p50": 9.2,
+   "p95": 12.1,
+   "threads": 4,
+   "load_average": 1.9
+  }
  }
 }

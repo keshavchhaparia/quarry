@@ -6,6 +6,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from .config import settings
 from .retrieval.query import DEFAULT_HYBRID_WEIGHT
 
 
@@ -47,7 +48,7 @@ class IndexConfig(BaseModel):
     chunker: dict = Field(
         default_factory=lambda: {"name": "docling_hybrid", "params": {"max_tokens": 160}})
     enrich: dict = Field(default_factory=lambda: {"parent_child": False, "contextual": False})
-    embedder: dict = Field(default_factory=lambda: {"name": "gte-base"})
+    embedder: dict = Field(default_factory=lambda: {"name": settings().default_embedder})
     # hybrid_weight: how much keywords count (retrieval/query.py). The default held up on every
     # kind of data in experiments/benchmark; 0 turns keywords off.
     retrieval: dict = Field(

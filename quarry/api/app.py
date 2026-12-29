@@ -76,6 +76,34 @@ def _readiness_payload() -> tuple[int, dict]:
     return (200 if ready else 503), body
 
 
+def _embedders_in_use() -> list[str]:
+    """The default embedder, then those of active indexes: after the default changes, a question to
+    an older index should not wait while its model loads."""
+    names = [settings().default_embedder]
+    try:
+        with conn() as c, c.cursor() as cur:
+            cur.execute("SELECT DISTINCT i.embedder_name AS name FROM collections c "
+                        "JOIN indexes i ON i.id = c.active_index_id")
+            names += [row["name"] for row in cur.fetchall()]
+    except Exception as exc:                 # noqa: BLE001
+        log.warning("could not list the embedders in use: %s", exc)
+    return list(dict.fromkeys(names))
+
+
+async def _warm_embedders() -> None:
+    """Readiness depends on the default embedder only; another one failing is logged."""
+    for name in _embedders_in_use():
+        try:
+            await embedder_pool.pool_for(name).warm()
+            log.info("warmed embedder %s", name)
+            error = None
+        except Exception as exc:             # noqa: BLE001
+            log.warning("embedder %s warmup failed: %s", name, exc)
+            error = str(exc)[:200]
+        if name == settings().default_embedder:
+            _embedder_probe.update(ok=error is None, checked_at=time.monotonic(), error=error)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     cfg = settings()
@@ -83,13 +111,7 @@ async def lifespan(app: FastAPI):
     cfg.validate_for_boot(role="api")
     pool()                                   # open the connection pool eagerly
     if cfg.embed_warm_on_boot:
-        try:
-            await embedder_pool.pool_for(cfg.default_embedder).warm()
-            log.info("warmed embedder %s", cfg.default_embedder)
-            _embedder_probe.update(ok=True, checked_at=time.monotonic(), error=None)
-        except Exception as exc:             # noqa: BLE001
-            log.warning("embedder warmup failed: %s", exc)
-            _embedder_probe.update(ok=False, checked_at=time.monotonic(), error=str(exc)[:200])
+        await _warm_embedders()
     if cfg.rerank_warm_on_boot:
         await rerank.warm()
     yield

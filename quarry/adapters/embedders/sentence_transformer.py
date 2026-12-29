@@ -130,6 +130,12 @@ class GteBase(_STBase):
     dim = 768
 
 
+@EMBEDDERS.register("granite-small")
+class GraniteSmall(_STBase):
+    model_id = "ibm-granite/granite-embedding-small-english-r2"      # Apache 2.0
+    dim = 384
+
+
 @EMBEDDERS.register("bge-small")
 class BgeSmall(_STBase):
     model_id = "BAAI/bge-small-en-v1.5"
