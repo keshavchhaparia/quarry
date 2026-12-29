@@ -47,3 +47,20 @@ largest set.
 path with no set losing more than 0.02.
 
 One change at a time. A change that fails is recorded and dropped.
+
+## Amendments
+
+Each one was written before any held-out score was seen.
+
+- **Identical documents count as one.** CoSQA has 20,604 documents but only 6,267 different texts, and
+  copies filled the ranking. A question's right document and its copies are now one document, in every
+  set. All versions were run again on CoSQA after the change.
+- **Speed rule applied to approximate search.** On a set of 13,000 chunks it lost 0.0025, more than the
+  0.002 allowed, so it starts at 50,000 chunks and smaller indexes stay exact.
+- **Rerankers are compared on up to 200 questions per set,** over the fast path's own candidates and
+  outside the service. The chosen one is then confirmed through the service.
+- **Embedding models are first compared offline,** inside the same score fusion as the service. One that
+  passes is then confirmed through the service, and only then on the held-out sets.
+- **The held-out run compares three versions fixed beforehand:** the original code, the final fast path,
+  and the final accurate mode. If the final fast path includes a new embedding model, a fourth run keeps
+  the old model, so its effect can be told apart.
