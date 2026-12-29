@@ -1,9 +1,10 @@
 """Local embedders. These are the default path — measured 9.6ms versus ~115ms for a
 hosted API from us-east, with better tail behaviour and no rate limits.
 
-Measured on a 41-question golden set (same chunks, only the embedder varied):
+The default, granite-small, was chosen on public data: see experiments/benchmark. An earlier
+comparison, on a 41-question golden set (same chunks, only the embedder varied):
 
-    gte-base    768d  R@600w 0.85  R@5 0.90  R@1 0.58   9.6ms   <- best value
+    gte-base    768d  R@600w 0.85  R@5 0.90  R@1 0.58   9.6ms
     bge-small   384d  R@600w 0.85  R@5 0.85  R@1 0.51   8.3ms
     qwen3-0.6b 1024d  R@600w 0.93  R@5 0.93  R@1 0.54  28.1ms   <- ties the API on budget metrics
     (openai text-embedding-3-small: R@600w 0.93, R@5 0.93, R@1 0.71, ~387ms from IN)
@@ -133,6 +134,13 @@ class GteBase(_STBase):
 @EMBEDDERS.register("granite-small")
 class GraniteSmall(_STBase):
     model_id = "ibm-granite/granite-embedding-small-english-r2"      # Apache 2.0
+    dim = 384
+
+
+@EMBEDDERS.register("granite-multilingual")
+class GraniteMultilingual(_STBase):
+    """For knowledge bases that are not in English."""
+    model_id = "ibm-granite/granite-embedding-97m-multilingual-r2"    # Apache 2.0
     dim = 384
 
 

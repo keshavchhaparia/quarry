@@ -48,7 +48,7 @@ That split buys three things that are otherwise impossible:
 | **Parse** | Docling (layout-aware, local models) for PDFs and office files, cheap parsers for markdown, text and HTML. OCR only on pages without a text layer | Naive PDF extraction kept 44-62% less of the real text and left navigation boilerplate in every chunk. Always-on OCR cost 2.2x the time for byte-identical output |
 | **Chunk** | Recursive, structure-aware or fixed chunkers, packed to a target size. Each chunk keeps the heading path of its section | The headings are free context: a flat corpus without them scored 0.73 against 0.84 with them |
 | **Enrich** | Optional parent-child (a chunk can expand to its whole section) and LLM contextual summaries | Both are measured per corpus, not assumed: contextual summaries scored lower than plain headings on a structured manual |
-| **Embed** | Local sentence-transformer models (gte-base by default), micro-batched across callers | Tied with a model 5.5x its size at matched context, 2.7x faster, and no query leaves the deployment |
+| **Embed** | Local sentence-transformer models (granite-small by default), micro-batched across callers | Scored above gte-base on public data in less than half the time, and no query leaves the deployment |
 | **Store** | Postgres with pgvector, beside precomputed BM25 keyword scores. Originals and cached parses in object storage | One database for vectors, text, jobs and documents |
 
 ## How a query is answered
@@ -137,7 +137,7 @@ idempotent on the index config hash, so a retried job never doubles its work.
 - **Postgres with pgvector extension enabled**
   - The extension must be created: `CREATE EXTENSION vector;`
 - **Redis**
-- **Disk/network** for first Hugging Face download of default embedder `thenlper/gte-base` (~hundreds of MB; cached after first run)
+- **Disk/network** for first Hugging Face download of the default embedder `ibm-granite/granite-embedding-small-english-r2` (about 95 MB; cached after first run)
 - **Optional: uv** (recommended) or pip
 
 ### Quick dependency setup
@@ -286,7 +286,7 @@ curl -X POST http://localhost:8080/v1/collections/<kb_id>/indexes \
     "config": {
       "parser": {"name": "docling", "params": {"ocr": "auto"}},
       "chunker": {"name": "docling_hybrid", "params": {"max_tokens": 160}},
-      "embedder": {"name": "gte-base"},
+      "embedder": {"name": "granite-small"},
       "enrich": {"parent_child": false, "contextual": false},
       "retrieval": {"hybrid_weight": 0.25, "k": 4}
     },
@@ -330,7 +330,7 @@ Everything is data, which is what makes strategies swappable per KB:
   "parser":    {"name": "docling", "params": {"ocr": "auto"}},
   "chunker":   {"name": "docling_hybrid", "params": {"max_tokens": 160}},
   "enrich":    {"parent_child": false, "contextual": false},
-  "embedder":  {"name": "gte-base"},
+  "embedder":  {"name": "granite-small"},
   "retrieval": {"hybrid_weight": 0.25, "k": 4, "candidates": 30, "expand_parents": true}
 }
 ```
@@ -340,7 +340,9 @@ Everything is data, which is what makes strategies swappable per KB:
 - **Parsers:** `docling`, `markdown`, `plaintext`, `html_strip`
 - **Chunkers:** `docling_hybrid`, `docling_hierarchical`, `recursive`, `sentence`, `fixed`
 - **Embedders:**
-  - `gte-base` (768 dim, thenlper/gte-base, local Sentence Transformer)
+  - `granite-small` (384 dim, local Sentence Transformer, the default, for English)
+  - `granite-multilingual` (384 dim, local Sentence Transformer, for other languages)
+  - `gte-base` (768 dim, local Sentence Transformer, the default until December 2026)
   - `bge-small` (384 dim, local Sentence Transformer)
   - `qwen3-0.6b` (1024 dim, local Sentence Transformer)
   - `openai-3-small` (1536 dim, requires `OPENAI_API_KEY`)
@@ -381,7 +383,7 @@ All configuration is environment-driven. See [`.env.example`](.env.example) for 
 
 | Variable | Default | Description |
 |---|---|---|
-| `QUARRY_DEFAULT_EMBEDDER` | `gte-base` | Which embedder to use when not specified in index config. |
+| `QUARRY_DEFAULT_EMBEDDER` | `granite-small` | Embedder for new indexes that name none. An existing index keeps the one it was built with. |
 | `QUARRY_EMBED_BATCH_WINDOW_MS` | `0` | Extra wait before each batch of questions. Questions that arrive during an encode already share the next batch, so a wait only slows a quiet service. |
 | `QUARRY_EMBED_MAX_BATCH` | `32` | Max batch size for micro-batching. |
 | `QUARRY_EMBED_DEVICE` | `cpu` | Where local embedders run: `cpu`, `cuda` or `mps`. |

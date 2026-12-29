@@ -46,7 +46,7 @@ class Settings(BaseSettings):
     s3_region: str = ""
 
     # embedding
-    default_embedder: str = "gte-base"
+    default_embedder: str = "granite-small"
     # Extra wait before each batch, to gather more questions. 0, because questions that arrive during
     # an encode already form the next batch, and a wait is added to every question on a quiet service.
     embed_batch_window_ms: int = 0

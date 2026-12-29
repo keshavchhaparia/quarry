@@ -64,3 +64,7 @@ Each one was written before any held-out score was seen.
 - **The held-out run compares three versions fixed beforehand:** the original code, the final fast path,
   and the final accurate mode. If the final fast path includes a new embedding model, a fourth run keeps
   the old model, so its effect can be told apart.
+- **The new embedding model passed the tuning rule by a small margin** (granite-small, +0.0104 through
+  the service). It became the default for the held-out run, which has the final say.
+- **One extra held-out run:** granite-multilingual on the Hindi set only. It is offered as an option for
+  other languages, not as a default, so it has no pass mark.
