@@ -113,6 +113,8 @@ class Hit:
     # the same for a perfect match and for noise; this is the field to threshold on.
     # None for keyword-only hits, which never entered the dense candidate set.
     similarity: float | None = None
+    # Cross-encoder score, set only when reranking was asked for; hits are then in this order.
+    rerank_score: float | None = None
 
 
 def _parse_vec(raw) -> list[float]:

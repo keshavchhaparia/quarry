@@ -13,7 +13,7 @@ from ..config import settings
 from ..db import conn
 from ..ingest import queue
 from ..ingest.pipeline import config_hash
-from ..retrieval import embedder_pool, query as qmod
+from ..retrieval import embedder_pool, query as qmod, rerank as rmod
 from ..schemas import (
     CollectionCreate, CollectionOut, DocumentOut, HitOut, IndexCreate, IndexOut, JobOut,
     RetrieveRequest, RetrieveResponse,
@@ -254,12 +254,14 @@ async def retrieve(body: RetrieveRequest):
     qvec = await pool.encode_one(body.query)
     embed_ms = (time.perf_counter() - t0) * 1000
 
+    k = qmod.clamp_k(body.k, rcfg.get("k"))
+    use_reranker = body.rerank if body.rerank is not None else bool(rcfg.get("rerank", False))
     hits, query_ms = qmod.retrieve(
         index_id=str(idx["id"]),
         embedding_dim=idx["embedding_dim"],
         query_text=body.query,
         query_vector=np.asarray(qvec),
-        k=qmod.clamp_k(body.k, rcfg.get("k")),
+        k=max(k, settings().rerank_pool) if use_reranker else k,
         hybrid_weight=(body.hybrid_weight if body.hybrid_weight is not None
                        else rcfg.get("hybrid_weight", qmod.DEFAULT_HYBRID_WEIGHT)),
         candidates=body.candidates or rcfg.get("candidates", qmod.DEFAULT_CANDIDATES),
@@ -269,11 +271,16 @@ async def retrieve(body: RetrieveRequest):
                     else rcfg.get("mmr_lambda", 1.0)),
         metadata_filter=body.metadata_filter,
     )
+    timings = {"embed": embed_ms, "query": query_ms}
+    if use_reranker:
+        t1 = time.perf_counter()
+        hits = await rmod.rerank(body.query, hits, k)
+        timings["rerank"] = (time.perf_counter() - t1) * 1000
+    timings["total"] = sum(timings.values())
     return RetrieveResponse(
         index_id=str(idx["id"]),
         hits=[HitOut(**h.__dict__) for h in hits],
-        timings_ms={"embed": round(embed_ms, 2), "query": round(query_ms, 2),
-                    "total": round(embed_ms + query_ms, 2)},
+        timings_ms={stage: round(ms, 2) for stage, ms in timings.items()},
     )
 
 

@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse
 from ..adapters import chunkers, embedders, parsers  # noqa: F401  (registers adapters)
 from ..config import settings
 from ..db import close_pool, conn, pool
-from ..retrieval import embedder_pool
+from ..retrieval import embedder_pool, rerank
 from .probe import router as probe_router
 from .answer import router as answer_router
 from .routes import router
@@ -90,6 +90,8 @@ async def lifespan(app: FastAPI):
         except Exception as exc:             # noqa: BLE001
             log.warning("embedder warmup failed: %s", exc)
             _embedder_probe.update(ok=False, checked_at=time.monotonic(), error=str(exc)[:200])
+    if cfg.rerank_warm_on_boot:
+        await rerank.warm()
     yield
     close_pool()
 

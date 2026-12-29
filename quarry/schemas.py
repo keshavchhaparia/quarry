@@ -92,6 +92,7 @@ class RetrieveRequest(BaseModel):
     # ever honoured.
     mmr_lambda: float | None = Field(None, ge=0.0, le=1.0)
     metadata_filter: dict[str, Any] | None = None
+    rerank: bool | None = Field(None, description="Reorder with the cross-encoder: more accurate, slower")
 
 
 class HitOut(BaseModel):
@@ -104,6 +105,7 @@ class HitOut(BaseModel):
     keyword_rank: int | None
     meta: dict
     similarity: float | None = None
+    rerank_score: float | None = None
 
 
 class RetrieveResponse(BaseModel):

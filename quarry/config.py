@@ -54,6 +54,14 @@ class Settings(BaseSettings):
     # hundreds of ms to wake after a pause. "cuda" suits a GPU host or a bulk ingest worker.
     embed_device: str = "cpu"
 
+    # reranking, the "accurate" mode (off unless an index or a request asks; retrieval/rerank.py)
+    rerank_model: str = "BAAI/bge-reranker-base"
+    rerank_device: str = "cpu"
+    rerank_pool: int = 10                # candidates the reranker reads
+    rerank_max_length: int = 512         # tokens per question and candidate
+    # Load it at boot, so the first request that asks for it does not wait. Costs memory.
+    rerank_warm_on_boot: bool = False
+
     # ingestion
     ingest_embed_batch: int = 64
     ingest_concurrency: int = 1
