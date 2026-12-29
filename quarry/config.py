@@ -47,7 +47,9 @@ class Settings(BaseSettings):
 
     # embedding
     default_embedder: str = "gte-base"
-    embed_batch_window_ms: int = 10
+    # Extra wait before each batch, to gather more questions. 0, because questions that arrive during
+    # an encode already form the next batch, and a wait is added to every question on a quiet service.
+    embed_batch_window_ms: int = 0
     embed_max_batch: int = 32
     embed_warm_on_boot: bool = True
     # Explicit, because sentence-transformers picks Apple's GPU when it finds one, and that takes
@@ -72,6 +74,11 @@ class Settings(BaseSettings):
     # Chunks kept per word, best first. Bounds the cost of a common word at any index size; 2,000
     # scored the same as keeping all of them on indexes of 12,000 and 17,000 chunks.
     keyword_max_postings: int = 2000
+
+    # approximate vector search, built by itself for large indexes only (ingest/ann.py)
+    ann_min_chunks: int = 10_000
+    ann_ef_search: int = 200             # how widely each question searches; higher is more exact
+    ann_build_memory: str = "512MB"      # Postgres maintenance_work_mem while building
 
     # api — empty by default; set QUARRY_API_TOKENS explicitly outside local profile.
     api_tokens: str = ""

@@ -135,7 +135,7 @@ WITH vec AS (
     -- Distance computed once, in the subquery, and reused for rank and similarity.
     SELECT id, 1 - dist AS sim, row_number() OVER (ORDER BY dist, id) AS rank
     FROM (
-        SELECT v.chunk_id AS id, v.embedding <=> %(qvec)s::vector AS dist
+        SELECT v.chunk_id AS id, {distance} AS dist
         FROM {vtable} v {vec_filter_join}
         WHERE v.index_id = %(index_id)s {meta_filter}
         ORDER BY dist
@@ -176,10 +176,19 @@ LIMIT %(k)s
 """
 
 
-def _sql(vtable: str, meta_filter: str = "") -> str:
-    """The retrieval statement. The arms need `chunks` only to filter on metadata."""
+EXACT_DISTANCE = "v.embedding <=> %(qvec)s::vector"
+# Must match the expression in ingest/ann.py, or Postgres cannot use that index.
+ANN_DISTANCE = "v.embedding::halfvec({dim}) <=> %(qvec)s::halfvec({dim})"
+
+
+def _sql(dim: int, meta_filter: str = "", ann: bool = False) -> str:
+    """The retrieval statement. The arms need `chunks` only to filter on metadata.
+
+    A filtered question is always exact: filtering an approximate result can leave fewer hits
+    than exist."""
     return SQL.format(
-        vtable=vtable, meta_filter=meta_filter,
+        distance=ANN_DISTANCE.format(dim=dim) if ann and not meta_filter else EXACT_DISTANCE,
+        vtable=vector_table_name(dim), meta_filter=meta_filter,
         vec_filter_join="JOIN chunks c ON c.id = v.chunk_id" if meta_filter else "",
         kw_filter_join="JOIN chunks c ON c.id = p.id" if meta_filter else "")
 
@@ -197,6 +206,7 @@ def retrieve(
     expand_parents: bool = True,
     metadata_filter: dict | None = None,
     mmr_lambda: float = 1.0,
+    ann: bool = False,
 ) -> tuple[list[Hit], float]:
     """Returns (hits, elapsed_ms). One SQL statement: tenant filter, dense ranking,
     keyword ranking, weighted RRF fusion, parent expansion.
@@ -205,8 +215,9 @@ def retrieve(
     DIFFERENT regions rather than crowding the best-matching one. Costs one extra round
     trip only in that it fetches candidate vectors; the selection itself is a small
     matrix op (microseconds at these sizes).
+
+    ann: this index has an approximate vector index (ingest/ann.py), so use it.
     """
-    vtable = vector_table_name(embedding_dim)
 
     params: dict = {
         "index_id": index_id,
@@ -228,7 +239,7 @@ def retrieve(
             params[pk], params[pv] = key, str(value)
         meta_filter = " ".join(clauses)
 
-    sql = _sql(vtable, meta_filter)
+    sql = _sql(embedding_dim, meta_filter, ann)
 
     t0 = time.perf_counter()
     if mmr_lambda < 1.0:
@@ -239,7 +250,7 @@ def retrieve(
             "SELECT c.id AS chunk_id, v2.embedding AS emb,")
         sql_over = sql_over.replace(
             "JOIN chunks c ON c.id = f.id",
-            f"JOIN chunks c ON c.id = f.id JOIN {vtable} v2 ON v2.chunk_id = c.id")
+            f"JOIN chunks c ON c.id = f.id JOIN {vector_table_name(embedding_dim)} v2 ON v2.chunk_id = c.id")
         with conn() as c, c.cursor() as cur:
             cur.execute(sql_over, params_over)
             cand = cur.fetchall()
@@ -278,7 +289,6 @@ def explain(index_id: str, embedding_dim: int, query_text: str,
     """EXPLAIN ANALYZE the retrieval query. Server-side timings here exclude network, so
     they are valid regardless of where the client sits — which is how we benchmarked a
     Virginia database from an India laptop."""
-    vtable = vector_table_name(embedding_dim)
     params = {
         "index_id": index_id, "qvec": _vec_literal(query_vector), "qtext": query_text,
         "k": kw.get("k", 4), "cand": kw.get("candidates", 30),
@@ -286,6 +296,6 @@ def explain(index_id: str, embedding_dim: int, query_text: str,
         "expand_parents": kw.get("expand_parents", True),
     }
     with conn() as c, c.cursor() as cur:
-        cur.execute("EXPLAIN (ANALYZE, BUFFERS) " + _sql(vtable),
+        cur.execute("EXPLAIN (ANALYZE, BUFFERS) " + _sql(embedding_dim, ann=kw.get("ann", False)),
                     params)
         return [list(r.values())[0] for r in cur.fetchall()]

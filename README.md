@@ -374,7 +374,7 @@ All configuration is environment-driven. See [`.env.example`](.env.example) for 
 | Variable | Default | Description |
 |---|---|---|
 | `QUARRY_DEFAULT_EMBEDDER` | `gte-base` | Which embedder to use when not specified in index config. |
-| `QUARRY_EMBED_BATCH_WINDOW_MS` | `10` | Micro-batching window for query-api (wait up to N ms to collect requests). |
+| `QUARRY_EMBED_BATCH_WINDOW_MS` | `0` | Extra wait before each batch of questions. Questions that arrive during an encode already share the next batch, so a wait only slows a quiet service. |
 | `QUARRY_EMBED_MAX_BATCH` | `32` | Max batch size for micro-batching. |
 | `QUARRY_EMBED_DEVICE` | `cpu` | Where local embedders run: `cpu`, `cuda` or `mps`. |
 | `QUARRY_EMBED_WARM_ON_BOOT` | `true` | Load embedder on startup (recommended for api, `false` for worker). |
@@ -384,6 +384,27 @@ All configuration is environment-driven. See [`.env.example`](.env.example) for 
 | `QUARRY_TORCH_THREADS` | — | PyTorch thread pool size (auto-detected if unset; **Railway: cap at 8** to avoid thread explosion in small cgroups). |
 | `OMP_NUM_THREADS` | — | OpenMP thread count (Railway: set to 8). |
 | `MKL_NUM_THREADS` | — | MKL thread count (Railway: set to 8). |
+
+### Search
+
+| Variable | Default | Description |
+|---|---|---|
+| `QUARRY_KEYWORD_K1` | `1.5` | BM25: how fast repeating a word stops adding to a chunk's score. Applied when an index is built. |
+| `QUARRY_KEYWORD_B` | `0.75` | BM25: how much long chunks are marked down. Applied when an index is built. |
+| `QUARRY_KEYWORD_MAX_POSTINGS` | `2000` | Chunks kept per word, best first. Bounds the cost of a common word at any index size. |
+| `QUARRY_ANN_MIN_CHUNKS` | `10000` | An index with at least this many chunks gets an approximate (HNSW) vector index when it is built. Smaller ones are searched exactly. |
+| `QUARRY_ANN_EF_SEARCH` | `200` | How widely a question searches the approximate index. Higher is closer to exact, and slower. |
+| `QUARRY_ANN_BUILD_MEMORY` | `512MB` | Postgres memory (`maintenance_work_mem`) for building it. |
+
+### Reranking (accurate mode)
+
+| Variable | Default | Description |
+|---|---|---|
+| `QUARRY_RERANK_MODEL` | `BAAI/bge-reranker-base` | Cross-encoder used when an index or a request sets `rerank`. |
+| `QUARRY_RERANK_DEVICE` | `cpu` | `cpu`, `cuda` or `mps`. |
+| `QUARRY_RERANK_POOL` | `10` | How many top candidates it reads and reorders. |
+| `QUARRY_RERANK_MAX_LENGTH` | `512` | Tokens per question and candidate. |
+| `QUARRY_RERANK_WARM_ON_BOOT` | `false` | Load it at boot, so the first request that asks for it does not wait. Costs memory. |
 
 ### API
 

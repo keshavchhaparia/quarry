@@ -42,7 +42,11 @@ def pool() -> ConnectionPool:
             check=ConnectionPool.check_connection,
             kwargs={
                 "row_factory": dict_row,
-                "options": f"-c search_path={cfg.db_schema},public",
+                # The hnsw settings matter only to an index large enough to have an ANN index:
+                # how wide to search, and to keep searching until enough rows are found.
+                "options": (f"-c search_path={cfg.db_schema},public "
+                            f"-c hnsw.ef_search={cfg.ann_ef_search} "
+                            "-c hnsw.iterative_scan=strict_order"),
                 "connect_timeout": 15,
                 "keepalives": 1,
                 "keepalives_idle": 30,
@@ -82,6 +86,14 @@ def conn(retries: int = 2) -> Iterator[Connection]:
             time.sleep(0.5 * (attempt + 1))
     if last:
         raise last
+
+
+def autocommit() -> Connection:
+    """A connection of its own, outside any transaction, for statements that need that
+    (CREATE INDEX CONCURRENTLY). Use it as a context manager; it closes at the end."""
+    cfg = settings()
+    return psycopg.connect(cfg.database_url, autocommit=True,
+                           options=f"-c search_path={cfg.db_schema},public")
 
 
 def close_pool() -> None:

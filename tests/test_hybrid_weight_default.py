@@ -37,8 +37,8 @@ def _weight_used(client, endpoint, retrieval_config, **body):
              "embedding_dim": 768, "config": {"retrieval": retrieval_config}}
     embedder = MagicMock(encode_one=AsyncMock(return_value=[0.0] * 768))
     with patch(f"{module}.conn") as conn, \
-         patch(f"{module}.embedder_pool.pool_for", return_value=embedder), \
-         patch(f"{module}.qmod.retrieve", return_value=([], 1.0)) as retrieve:
+         patch("quarry.retrieval.search.embedder_pool.pool_for", return_value=embedder), \
+         patch("quarry.retrieval.search.query.retrieve", return_value=([], 1.0)) as retrieve:
         cursor = conn.return_value.__enter__.return_value.cursor.return_value
         cursor.__enter__.return_value.fetchone.return_value = index
         r = client.post(url, headers={"Authorization": "Bearer tok"},

@@ -63,8 +63,8 @@ def test_index_or_request_turns_it_on(fake_model, index_setting, request_setting
     body = {"kb_id": "c", "query": "q"} | ({} if request_setting is None else {"rerank": request_setting})
     with patch("quarry.api.app.pool"), patch("quarry.api.app.close_pool"), \
          patch("quarry.api.routes.conn") as conn, \
-         patch("quarry.api.routes.embedder_pool.pool_for", return_value=pool), \
-         patch("quarry.api.routes.qmod.retrieve", side_effect=retrieve):
+         patch("quarry.retrieval.search.embedder_pool.pool_for", return_value=pool), \
+         patch("quarry.retrieval.search.query.retrieve", side_effect=retrieve):
         conn.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value = cursor
         from quarry.api.app import app
         with TestClient(app) as client:

@@ -13,6 +13,7 @@ import time
 from datetime import datetime, timezone
 
 from ..adapters.base import CHUNKERS, EMBEDDERS, PARSERS, ParsedDoc, RawChunk
+from .ann import build_ann_index, drop_ann_index
 from .enrich import apply_contextual, apply_parent_child
 from ..config import settings
 from ..db import conn
@@ -206,6 +207,7 @@ def build_index(index_id: str) -> dict:
 
         total_chunks = 0
         # Clear any partial build so a retry is clean.
+        drop_ann_index(index_id)
         with conn() as c, c.cursor() as cur:
             cur.execute("DELETE FROM chunks WHERE index_id=%s", (index_id,))
             c.commit()
@@ -272,6 +274,7 @@ def build_index(index_id: str) -> dict:
         with conn() as c, c.cursor() as cur:
             build_keyword_postings(cur, index_id)
             c.commit()
+        build_ann_index(index_id, dim, total_chunks)
 
         elapsed = time.perf_counter() - t0
         with conn() as c, c.cursor() as cur:

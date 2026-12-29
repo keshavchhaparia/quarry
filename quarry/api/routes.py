@@ -5,7 +5,6 @@ import json
 import re
 import uuid
 
-import numpy as np
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
 from ..adapters.base import CHUNKERS, EMBEDDERS, PARSERS
@@ -13,7 +12,7 @@ from ..config import settings
 from ..db import conn
 from ..ingest import queue
 from ..ingest.pipeline import config_hash
-from ..retrieval import embedder_pool, query as qmod, rerank as rmod
+from ..retrieval.search import search
 from ..schemas import (
     CollectionCreate, CollectionOut, DocumentOut, HitOut, IndexCreate, IndexOut, JobOut,
     RetrieveRequest, RetrieveResponse,
@@ -22,11 +21,6 @@ from ..storage.objects import document_key, sha256, store
 from .deps import require_token
 
 router = APIRouter(dependencies=[Depends(require_token)])
-
-# Row count past which the "no ANN index" decision stops being obviously right.
-# Measured at 768 dimensions: ~1.2 ms at 10k rows, ~13.8 ms at 100k, ~161 ms at 1M.
-ANN_REVIEW_CHUNKS = 100_000
-
 
 def _slug(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")[:200] or "kb"
@@ -246,36 +240,10 @@ async def retrieve(body: RetrieveRequest):
     if idx["status"] != "ready":
         raise HTTPException(409, f"index is '{idx['status']}', not ready")
 
-    rcfg = (idx["config"] or {}).get("retrieval", {})
-    pool = embedder_pool.pool_for(idx["embedder_name"])
-
-    import time
-    t0 = time.perf_counter()
-    qvec = await pool.encode_one(body.query)
-    embed_ms = (time.perf_counter() - t0) * 1000
-
-    k = qmod.clamp_k(body.k, rcfg.get("k"))
-    use_reranker = body.rerank if body.rerank is not None else bool(rcfg.get("rerank", False))
-    hits, query_ms = qmod.retrieve(
-        index_id=str(idx["id"]),
-        embedding_dim=idx["embedding_dim"],
-        query_text=body.query,
-        query_vector=np.asarray(qvec),
-        k=max(k, settings().rerank_pool) if use_reranker else k,
-        hybrid_weight=(body.hybrid_weight if body.hybrid_weight is not None
-                       else rcfg.get("hybrid_weight", qmod.DEFAULT_HYBRID_WEIGHT)),
-        candidates=body.candidates or rcfg.get("candidates", qmod.DEFAULT_CANDIDATES),
-        expand_parents=(body.expand_parents if body.expand_parents is not None
-                        else rcfg.get("expand_parents", True)),
-        mmr_lambda=(body.mmr_lambda if body.mmr_lambda is not None
-                    else rcfg.get("mmr_lambda", 1.0)),
-        metadata_filter=body.metadata_filter,
-    )
-    timings = {"embed": embed_ms, "query": query_ms}
-    if use_reranker:
-        t1 = time.perf_counter()
-        hits = await rmod.rerank(body.query, hits, k)
-        timings["rerank"] = (time.perf_counter() - t1) * 1000
+    hits, timings = await search(
+        idx, body.query, k=body.k, metadata_filter=body.metadata_filter,
+        hybrid_weight=body.hybrid_weight, candidates=body.candidates or None,
+        expand_parents=body.expand_parents, mmr_lambda=body.mmr_lambda, rerank=body.rerank)
     timings["total"] = sum(timings.values())
     return RetrieveResponse(
         index_id=str(idx["id"]),
@@ -331,11 +299,12 @@ def quality_report(collection_id: str):
         scope_index = row["idx"] if row else None
         if scope_index:
             cur.execute(
-                "SELECT count(*) AS n, count(DISTINCT md5(content)) AS distinct_content "
-                "FROM chunks WHERE index_id=%s", (scope_index,))
+                "SELECT count(*) AS n, count(DISTINCT md5(content)) AS distinct_content, "
+                "(SELECT ann_index FROM indexes WHERE id=%s) AS ann_index "
+                "FROM chunks WHERE index_id=%s", (scope_index, scope_index))
             dup = cur.fetchone()
         else:
-            dup = {"n": 0, "distinct_content": 0}
+            dup = {"n": 0, "distinct_content": 0, "ann_index": False}
 
     empty = [d["filename"] for d in docs if d["parse_status"] == "ready" and d["parsed_chars"] < 500]
     failed = [{"filename": d["filename"], "error": d["parse_error"]}
@@ -343,16 +312,13 @@ def quality_report(collection_id: str):
     total_bytes = sum(d["byte_size"] for d in docs) or 1
     total_chars = sum(d["parsed_chars"] for d in docs)
     n, distinct = (dup["n"] or 0), (dup["distinct_content"] or 0)
-    # We deliberately run NO ANN index, because every query filters to one index and an
-    # exact scan over ~100-500 rows beats approximate search while avoiding the
-    # filtered-ANN degradation that bites multi-tenant systems. That is a decision about a
-    # ROW COUNT, and nothing was watching the row count -- we would have discovered we
-    # crossed the line by getting slow. Measured at 768 dimensions: 10k rows scan in
-    # ~1.2 ms, 100k in ~13.8 ms, 1M in ~161 ms.
+    # Large indexes get an ANN index when they are built (ingest/ann.py). One built before that
+    # existed, or whose ANN build failed, is still correct but slow, and only the row count shows it.
+    ann_threshold = settings().ann_min_chunks
     ann_note = None
-    if n >= ANN_REVIEW_CHUNKS:
-        ann_note = (f"{n:,} chunks in one index — past ~{ANN_REVIEW_CHUNKS:,} an exact "
-                    f"scan costs tens of ms. Revisit the no-ANN decision (see stage 5).")
+    if n >= ann_threshold and not dup["ann_index"]:
+        ann_note = (f"{n:,} chunks and no ANN index, so every question scans them all. "
+                    "Rebuild the index to add one.")
 
     return {
         "scored_index_id": str(scope_index) if scope_index else None,
@@ -364,7 +330,7 @@ def quality_report(collection_id: str):
         "failed_sources": failed,
         "duplicate_chunk_ratio": round(1 - (distinct / n), 4) if n else 0.0,
         "chunks_in_scored_index": n,
-        "ann_review_threshold": ANN_REVIEW_CHUNKS,
+        "ann_review_threshold": ann_threshold,
         "warnings": (
             ([f"{len(empty)} source(s) yielded under 500 characters"] if empty else [])
             + ([f"{len(failed)} source(s) failed to parse"] if failed else [])
