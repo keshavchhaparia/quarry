@@ -260,8 +260,26 @@ def fetch(name: str) -> Path:
     return folder
 
 
+def merge_copies(docs, questions):
+    """Keep one of each group of identical documents: a copy of the right answer is just as right."""
+    first, kept = {}, []
+    for d in docs:
+        key = (d["title"], d["text"])
+        if key not in first:
+            first[key] = d["id"]
+            kept.append(d)
+    name = {d["id"]: first[d["title"], d["text"]] for d in docs}
+    for q in questions:
+        gold = {}
+        for doc, grade in q["gold"].items():
+            doc = name.get(doc, doc)
+            gold[doc] = max(grade, gold.get(doc, 0))
+        q["gold"] = gold
+    return kept, questions
+
+
 def load(name: str):
     """(documents, questions), with an even sample of the questions when there are very many."""
-    docs, questions = SPECS[name].load(fetch(name))
+    docs, questions = merge_copies(*SPECS[name].load(fetch(name)))
     step = max(1, -(-len(questions) // MAX_QUESTIONS))
     return docs, questions[::step]

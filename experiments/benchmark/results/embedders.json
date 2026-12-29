@@ -2,7 +2,13 @@
  "gte-base": {
   "ndcg@10": {
    "wixqa": 0.5555,
-   "fiqa": 0.4014
+   "fiqa": 0.4014,
+   "emanual": 0.8168,
+   "scifact": 0.7442,
+   "xquad-es": 0.8213,
+   "tatqa": 0.253,
+   "cosqa": 0.3049,
+   "techqa": 0.6197
   }
  },
  "bge-small": {
@@ -23,16 +29,28 @@
  "modernbert-embed": {
   "ndcg@10": {
    "wixqa": 0.6035,
-   "fiqa": 0.4041
+   "fiqa": 0.4041,
+   "emanual": 0.8539,
+   "scifact": 0.6921,
+   "xquad-es": 0.893,
+   "tatqa": 0.3277,
+   "cosqa": 0.3235,
+   "techqa": 0.6442
   },
   "gain_over_gte-base": [
-   0.0254,
-   0.011,
-   0.0405
+   0.0282,
+   0.021,
+   0.0356
   ],
   "gain_sets": [
    "wixqa",
-   "fiqa"
+   "fiqa",
+   "emanual",
+   "scifact",
+   "xquad-es",
+   "tatqa",
+   "cosqa",
+   "techqa"
   ]
  }
 }

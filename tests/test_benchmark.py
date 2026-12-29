@@ -10,6 +10,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "experiments" / "benchmark"))
 
+from public_data import merge_copies  # noqa: E402
 from scoring import mean_interval, score  # noqa: E402
 from vector_cache import cached  # noqa: E402
 
@@ -54,3 +55,10 @@ def test_cache_encodes_a_document_once_and_never_caches_queries(tmp_path):
     assert again[:, 0].tolist() == [2.0, 3.0, 1.0]
     embedder.encode(["a"], is_query=True)
     assert calls == [(("a", "bb"), False), (("ccc",), False), (("a",), True)]
+
+
+def test_a_copy_of_the_right_document_is_the_same_document():
+    docs = [{"id": i, "title": "", "text": text} for i, text in (("a", "same"), ("b", "other"), ("c", "same"))]
+    kept, questions = merge_copies(docs, [{"text": "q", "gold": {"c": 2}}])
+    assert [d["id"] for d in kept] == ["a", "b"]
+    assert questions[0]["gold"] == {"a": 2}
