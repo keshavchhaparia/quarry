@@ -57,7 +57,7 @@ class Settings(BaseSettings):
     embed_device: str = "cpu"
 
     # reranking, the "accurate" mode (off unless an index or a request asks; retrieval/rerank.py)
-    rerank_model: str = ""               # empty picks one that suits the device
+    rerank_model: str = "cross-encoder/ettin-reranker-32m-v1"
     rerank_device: str = "cpu"
     rerank_pool: int = 20                # candidates the reranker reads
     rerank_max_length: int = 512         # tokens per question and candidate

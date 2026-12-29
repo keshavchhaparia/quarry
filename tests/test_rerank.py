@@ -6,7 +6,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 from fastapi.testclient import TestClient
 
-from quarry.config import settings
 from quarry.retrieval import rerank
 from quarry.retrieval.query import Hit
 
@@ -80,15 +79,3 @@ def test_index_or_request_turns_it_on(fake_model, index_setting, request_setting
     assert ("rerank" in response["timings_ms"]) is expected
     assert asked_for["k"] == (20 if expected else 2)
     assert [h["chunk_id"] for h in response["hits"]] == ([20, 19] if expected else [1, 2])
-
-
-@pytest.mark.parametrize("device, chosen, expected", [
-    ("cpu", "", rerank.CPU_MODEL), ("cuda", "", rerank.GPU_MODEL), ("cpu", "my/model", "my/model")])
-def test_the_model_suits_the_device_unless_one_is_chosen(monkeypatch, device, chosen, expected):
-    monkeypatch.setenv("QUARRY_RERANK_DEVICE", device)
-    monkeypatch.setenv("QUARRY_RERANK_MODEL", chosen)
-    settings.cache_clear()
-    monkeypatch.setattr(rerank, "_loaded", None)
-    monkeypatch.setattr(rerank, "Reranker", lambda model, *_: model)
-    assert rerank._get() == expected
-    settings.cache_clear()

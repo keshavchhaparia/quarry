@@ -103,7 +103,62 @@ this repository: the evaluation scripts take your own golden set
 weight x k) and compared at matched context length, because more context alone raises
 scores. The scripts are in `eval/` and `scripts/compare-indexes.py`; the ablations behind the defaults are in [`experiments/`](experiments/).
 
-## Measured results
+## Benchmark
+
+How good is the ranking on different kinds of data, and how fast? Fourteen public datasets, about
+285,000 chunks, go through the running service. The defaults were chosen on eight tuning sets. The six
+held-out sets were opened once, with the choices fixed. "Before" is the code before the
+work of December 2026.
+
+The score is nDCG@10, from 0 to 1. It is higher when the right documents are nearer the top.
+
+| Held-out set | chunks | before | fast | accurate |
+|---|---|---|---|---|
+| Hindi (XQuAD) | 243 | 0.141 | 0.490 | 0.744 |
+| Tables (FinQA) | 14,454 | 0.203 | 0.333 | 0.468 |
+| Programming Q&A (StackOverflow) | 28,600 | 0.739 | 0.905 | 0.893 |
+| Products (WANDS) | 89,456 | 0.766 | 0.750 | 0.774 |
+| Long documents (2WikiMQA) | 11,642 | 0.914 | 0.984 | 0.995 |
+| Meeting transcripts (QMSum) | 11,325 | 0.603 | 0.612 | 0.748 |
+| **Average** | | **0.561** | **0.679** | **0.770** |
+
+| Tuning set | chunks | before | fast | before, ms p50 / p95 | fast, ms | accurate on CPU, ms |
+|---|---|---|---|---|---|---|
+| Help center (WixQA) | 16,905 | 0.555 | 0.623 | 194 / 358 | 26 / 32 | 344 / 388 |
+| Finance forum (FiQA) | 72,332 | 0.355 | 0.387 | 530 / 733 | 19 / 22 | 290 / 326 |
+| Scientific claims (SciFact) | 8,163 | 0.726 | 0.765 | 119 / 167 | 18 / 22 | 422 / 500 |
+| Product manual (eManual) | 299 | 0.838 | 0.859 | 33 / 43 | 14 / 14 | 258 / 284 |
+| IT support notes (TechQA) | 12,171 | 0.565 | 0.689 | 386 / 1078 | 32 / 60 | 660 / 694 |
+| Tables (TAT-QA) | 12,940 | 0.250 | 0.307 | 134 / 182 | 22 / 26 | 261 / 495 |
+| Code (CoSQA) | 6,297 | 0.478 | 0.615 | 71 / 83 | 15 / 16 | 196 / 423 |
+| Spanish (XQuAD) | 273 | 0.739 | 0.904 | 45 / 61 | 14 / 18 | 413 / 456 |
+| **Average** | | **0.563** | **0.644** | | | |
+
+- **Fast mode** (the default, no reranker) went from 0.561 to 0.679 on the held-out sets: +0.118, 95% interval +0.109 to
+  +0.127. Products are the only kind that lost, by 0.016.
+- **Accurate mode** adds another 0.091 (+0.085 to +0.098) on the held-out sets, and 0.038 on 200
+  questions from each tuning set (0.638 to 0.677). It uses `ettin-reranker-32m-v1`, a model small enough
+  for a CPU. On an Apple GPU it takes about 0.15 s.
+- **Times** are the service's own, one question at a time, on an Apple M5 laptop with 4 CPU threads.
+  A server's CPU will differ, so measure there before relying on them.
+- **Under load,** with clients that never pause between questions (WixQA, same laptop, fast mode):
+  1 client 25 ms p50, 4 clients 35 ms, 12 clients 79 ms at 126 questions a second. Before: 216, 721 and
+  2,251 ms, at 6 questions a second at most.
+
+**Where it still falls short**
+
+| Kind of data | What happens | What helps |
+|---|---|---|
+| Languages other than English | The default model is trained on English. Hindi scores 0.490 | Set the index's embedder to `granite-multilingual`: Hindi 0.938 |
+| Tables | Questions often leave out the company or the year, and rows look alike. A quarter of the right tables are not in the first 50 results | Accurate mode: 0.257 to 0.411 on TAT-QA |
+| Forum questions | The question and the answer use different words. A fifth of the right answers are not in the first 50 | Accurate mode, a little |
+| Long meeting transcripts | A question is about a whole meeting, and the index holds 200-token pieces of it | Accurate mode: 0.612 to 0.748 |
+| Short product searches | Keywords add little, and the new embedder is slightly worse than gte-base | Accurate mode: 0.750 to 0.774 |
+
+The rules are in [`experiments/benchmark/PROTOCOL.md`](experiments/benchmark/PROTOCOL.md), and
+[`experiments/`](experiments/) shows how to run it with one command.
+
+## Measured in production, before these changes
 
 | What | Result |
 |---|---|
@@ -410,7 +465,7 @@ All configuration is environment-driven. See [`.env.example`](.env.example) for 
 
 | Variable | Default | Description |
 |---|---|---|
-| `QUARRY_RERANK_MODEL` | — | Cross-encoder used when an index or a request sets `rerank`. Unset picks `cross-encoder/ettin-reranker-32m-v1` on a CPU and `Alibaba-NLP/gte-reranker-modernbert-base` on a GPU. |
+| `QUARRY_RERANK_MODEL` | `cross-encoder/ettin-reranker-32m-v1` | Cross-encoder used when an index or a request sets `rerank`. On a GPU and English text, `Alibaba-NLP/gte-reranker-modernbert-base` ranks a little better and takes five times as long. |
 | `QUARRY_RERANK_DEVICE` | `cpu` | `cpu`, `cuda` or `mps`. |
 | `QUARRY_RERANK_POOL` | `20` | How many top candidates it reads. Its order counts twice as much as the first stage's. |
 | `QUARRY_RERANK_MAX_LENGTH` | `512` | Tokens per question and candidate. |

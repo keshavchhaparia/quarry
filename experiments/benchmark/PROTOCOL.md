@@ -68,3 +68,12 @@ Each one was written before any held-out score was seen.
   the service). It became the default for the held-out run, which has the final say.
 - **One extra held-out run:** granite-multilingual on the Hindi set only. It is offered as an option for
   other languages, not as a default, so it has no pass mark.
+
+## After the held-out run
+
+- **One reranker for every device.** The plan was a larger model, `gte-reranker-modernbert-base`, on
+  GPUs. On the held-out sets it gained 0.019 over the small one on the five sets other than Hindi and
+  lost 0.16 on Hindi, and it takes five times as long. So the small one is the default everywhere. This
+  choice was made after seeing held-out scores. The small model's own result was measured as planned.
+- **Hindi has now been seen,** so a later change that picks the embedding model by language needs a new
+  held-out language.
