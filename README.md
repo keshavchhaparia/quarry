@@ -76,8 +76,10 @@ reach. A long, loosely worded question matches a small share anywhere and stays 
 An error code that matches in full counts as much as the best dense hit. So one default weight
 works across kinds of data, and `hybrid_weight` rarely needs setting (0 turns keywords off).
 
-**Two modes.** *Fast* is the default and suits a voice turn. *Accurate* adds a reranker: set
-`"rerank": true` in an index's `retrieval` config or in one `/v1/retrieve` request.
+**Two modes.** *Fast* is the default and suits a voice turn. *Accurate* adds a reranker, and **it is
+off unless you ask for it**: set `"rerank": true` in an index's `retrieval` config or in one
+`/v1/retrieve` request. Until then the reranker model is neither downloaded nor loaded. To keep it off
+for one request against an index that has it on, send `"rerank": false`.
 
 ## How it was evaluated
 
@@ -108,7 +110,8 @@ scores. The scripts are in `eval/` and `scripts/compare-indexes.py`; the ablatio
 How good is the ranking on different kinds of data, and how fast? Fourteen public datasets, about
 285,000 chunks, go through the running service. The defaults were chosen on eight tuning sets. The six
 held-out sets were opened once, with the choices fixed. "Before" is the code before the
-work of December 2026.
+work of December 2026. Every set was cut with the `recursive` chunker at 200 tokens, not with the
+`docling_hybrid` chunker at 160 that a new index gets by default.
 
 The score is nDCG@10, from 0 to 1. It is higher when the right documents are nearer the top.
 
@@ -370,6 +373,7 @@ curl -X POST http://localhost:8080/v1/retrieve \
 | `GET  /v1/indexes/{id}` | build status, chunk count, errors |
 | `POST /v1/collections/{id}/activate` | atomic active-index swap |
 | `POST /v1/retrieve` | `{kb_id, query, k}` → chunks (hot path). Each hit has `score` (fused; compare within one response) and `similarity` (dense cosine, null for keyword-only hits — the one to threshold on) |
+| `POST /v1/retrieve` with `rerank: true` | accurate mode for this request (off by default). Hits also carry `rerank_score`, and are in the final order |
 | `POST /v1/retrieve` with `index_id` | query a **specific** index — how A/B and evaluation work |
 | `GET  /v1/collections/{id}/quality` | ingestion report: empty sources, duplicates, extraction ratio |
 | `GET  /v1/adapters` | what this deployment can do |
@@ -389,6 +393,9 @@ Everything is data, which is what makes strategies swappable per KB:
   "retrieval": {"hybrid_weight": 0.25, "k": 4, "candidates": 30, "expand_parents": true}
 }
 ```
+
+`retrieval` also takes `"rerank": true` (accurate mode, off by default) and `"mmr_lambda"` (below 1 for
+more varied results, 1 by default).
 
 **Available adapters:**
 
@@ -561,6 +568,27 @@ Outside local profile, Quarry **refuses to boot** if:
 - `QUARRY_ENV=local` when `RAILWAY_ENVIRONMENT` is set (forbidden conflict)
 
 These are fail-safe guards learned from production incidents.
+
+## Upgrading from a version before December 2026
+
+`python -m quarry.cli migrate` does the database part, and `scripts/start.sh` runs it at every start.
+
+- **The first run takes longer.** It computes keyword scores for every existing index. A second
+  service starting at the same time waits for the first. The time on a large database has not been
+  measured, so try it on a copy first.
+- **Upgrade the API and the worker together.** An index built by an old worker after the migration
+  has no keyword scores, so only semantic search finds anything in it until `migrate` runs again.
+- **Existing indexes keep their embedder.** Only new ones use `granite-small`. The API loads the
+  default embedder and those of all active indexes, so it can hold two models in memory for a while.
+  `scripts/configure-railway.sh` still sets `gte-base` as the default; change that line to switch.
+- **Set similarity thresholds again after rebuilding an index with another embedder.** Cosine values
+  differ between models.
+- **`score` has a new scale.** Use `similarity` for thresholds.
+- **Look for indexes that store `hybrid_weight` 0.5.** It now counts keywords twice as much as the
+  default of 0.25.
+- **The reranker stays off.** Upgrading does not turn it on.
+- **Going back:** the migrations only add to the schema, and the older code does not use what they
+  add. It cannot search an index built with `granite-small`, so keep the old index until you are sure.
 
 ## Decisions carried in from measurement
 
