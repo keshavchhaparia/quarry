@@ -259,3 +259,16 @@ def test_a_tables_amounts_do_not_make_it_look_long(index_id):
     assert scores["turnover 100"] > scores["turnover fil"]
     found = next(h for h in _retrieve(index_id, k=10, q="150") if h.content.startswith("turnover 100"))
     assert found.keyword_rank == 1                      # numbers are still searchable
+
+
+def test_a_rows_whole_name_counts_more_in_a_table(index_id):
+    # Both chunks hold the pair; only one is mostly numbers.
+    prose = "deferred tax " + " ".join(f"filler{n}" for n in range(40))
+    table = "deferred tax " + " ".join(str(n) for n in range(100, 140))
+    for n, text in enumerate((prose, table)):
+        _add(index_id, text, _unit(5 + n))
+
+    def gain_from_the_pair(start):
+        together, apart = ({h.content: h.score for h in _retrieve(index_id, k=10, q=q)} for q in ("deferred tax", "tax deferred"))
+        return next(together[c] - apart[c] for c in together if c.startswith(start))
+    assert gain_from_the_pair("deferred tax 100") > 3 * gain_from_the_pair("deferred tax filler") > 0

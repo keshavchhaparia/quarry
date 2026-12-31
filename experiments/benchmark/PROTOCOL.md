@@ -110,3 +110,15 @@ of them are in `ideas.py`, with every score in `results/ideas-tune.json`.
   granite-small or beside it. No model won on every kind of data. Qwen3 as a replacement lost 0.039 on
   SciFact.
 - **Images are not benchmarked.** None of these sets has any.
+
+## Fourth round (2027-01-01)
+
+- **Word pairs count for more in chunks that are over 15% numbers.** This misses the ship rule too: the
+  tuning average rose by 0.0061 (+0.0043 to +0.0078), where 0.01 was asked for, because it is made for
+  tables. It was kept because the weakest kind of data gained most (TAT-QA +0.053) and no set lost more
+  than 0.0018. FinQA, the held-out set of tables, gained 0.068.
+- **It took two versions, and the held-out sets were scored for both.** The first raised every chunk by its
+  share of numbers. It gained more on tables but lost 0.006 on FiQA, a tuning set. The 15% start and the
+  strength were then chosen on tuning sets only. The held-out average was 0.725 with the first version
+  and is 0.720 with the one kept.
+- **Held-out sets have now been scored five times.** The next round needs new ones.

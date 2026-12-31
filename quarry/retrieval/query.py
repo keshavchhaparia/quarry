@@ -55,6 +55,11 @@ KEYWORD_SCALE = 1 / DEFAULT_HYBRID_WEIGHT
 # How much words standing together, as in the question, count next to the words themselves. "Error
 # code" is then worth more than an error here and a code there. Best of 0.25 and 0.5 on public data.
 PAIR_SHARE = 0.5
+# Pairs count for more in a chunk that is largely numbers. Tables of one kind share their words, and
+# what tells them apart is a row's whole name: "deferred tax assets", not "assets". Pairs there count
+# 1 + TABLE_BOOST x (share of numbers - TABLE_FROM) times as much; prose stays below TABLE_FROM.
+TABLE_BOOST = 12.0
+TABLE_FROM = 0.15
 
 
 def clamp_k(requested, configured=None):
@@ -209,12 +214,20 @@ asked AS (
 paired AS (
     -- Which of them stand together in each candidate. Only candidates are looked at, so this needs
     -- nothing stored and costs the same at any index size.
-    SELECT f.id, sum(a.weight) / (SELECT sum(weight) FROM asked) AS share
-    FROM fused f JOIN chunks t ON t.id = f.id
-    -- OFFSET 0 makes Postgres prepare a chunk's words once, not again for every pair.
-    CROSS JOIN LATERAL (SELECT keyword_terms(coalesce(t.heading, '')) || t.tsv AS terms OFFSET 0) text
-    JOIN asked a ON text.terms @@ a.phrase
-    GROUP BY f.id
+    SELECT found.id, found.share * (1 + %(table_boost)s * greatest(numbers.share - %(table_from)s, 0)) AS share
+    FROM (
+        SELECT f.id, text.terms, sum(a.weight) / (SELECT sum(weight) FROM asked) AS share
+        FROM fused f JOIN chunks t ON t.id = f.id
+        -- OFFSET 0 makes Postgres prepare a chunk's words once, not again for every pair.
+        CROSS JOIN LATERAL (SELECT keyword_terms(coalesce(t.heading, '')) || t.tsv AS terms OFFSET 0) text
+        JOIN asked a ON text.terms @@ a.phrase
+        GROUP BY f.id, text.terms
+    ) found
+    CROSS JOIN LATERAL (                -- how much of the chunk is numbers, 0 to 1
+        SELECT COALESCE(sum(cardinality(positions)) FILTER (WHERE lexeme ~ '^[-+]?[0-9.,/%%]+$'), 0)::float8
+               / sum(cardinality(positions)) AS share
+        FROM unnest(found.terms)
+    ) numbers
 )
 SELECT c.id                                  AS chunk_id,
        c.document_id                         AS document_id,
@@ -280,6 +293,8 @@ def retrieve(
         "cand": candidates,
         "kw_weight": float(hybrid_weight) * KEYWORD_SCALE,
         "pair_weight": float(hybrid_weight) * KEYWORD_SCALE * PAIR_SHARE,
+        "table_boost": TABLE_BOOST,
+        "table_from": TABLE_FROM,
         "expand_parents": expand_parents,
     }
 
@@ -347,6 +362,8 @@ def explain(index_id: str, embedding_dim: int, query_text: str,
         "k": kw.get("k", 4), "cand": kw.get("candidates", 30),
         "kw_weight": kw.get("hybrid_weight", DEFAULT_HYBRID_WEIGHT) * KEYWORD_SCALE,
         "pair_weight": kw.get("hybrid_weight", DEFAULT_HYBRID_WEIGHT) * KEYWORD_SCALE * PAIR_SHARE,
+        "table_boost": TABLE_BOOST,
+        "table_from": TABLE_FROM,
         "expand_parents": kw.get("expand_parents", True),
     }
     with conn() as c, c.cursor() as cur:

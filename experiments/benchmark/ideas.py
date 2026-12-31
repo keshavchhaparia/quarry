@@ -272,12 +272,15 @@ def pairs_added(amount, k1, b, weight=1.0):
     return idea
 
 
-def pairs_among_candidates(amount, k1=1.5, b=0.75, divide_by="all", rarity=sum):
+def pairs_among_candidates(amount, k1=1.5, b=0.75, divide_by="all", rarity=sum, table_boost=0, table_from=0.15):
     """Word pairs looked for only in the chunks both searches already found: nothing more is stored.
-    A pair counts by how rare its words are, and only by being there or not."""
+    A pair counts by how rare its words are, and only by being there or not. With table_boost, it
+    counts for more in chunks where numbers are over table_from of the words."""
     def idea(data):
         words = bm25(data.chunk_words, k1, b, length=data.chunk_lengths)
         shares = data.keyword(words)
+        numbers = 1 - data.chunk_lengths / np.maximum(np.asarray(data.chunk_words.sum(1)).ravel(), 1)
+        weight = amount * (1 + table_boost * np.maximum(numbers - table_from, 0))
         stem = stems(sorted({w for q in data.questions for w in tokens(q["text"])}))
         has_pair = {}
 
@@ -310,7 +313,7 @@ def pairs_among_candidates(amount, k1=1.5, b=0.75, divide_by="all", rarity=sum):
                 whole = sum(asked.values()) if divide_by == "all" else \
                     sum(asked[p] for p in asked if any(p in pairs_of(i) for i in score))
                 if whole:
-                    score = {i: s + amount * got[i] / whole for i, s in score.items()}
+                    score = {i: s + weight[i] * got[i] / whole for i, s in score.items()}
             out.append(sorted(score, key=lambda i: (-score[i], i))[:50])
         return out
     return idea
