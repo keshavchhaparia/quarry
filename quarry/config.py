@@ -75,6 +75,10 @@ class Settings(BaseSettings):
     # scored the same as keeping all of them on indexes of 12,000 and 17,000 chunks.
     keyword_max_postings: int = 2000
 
+    # correcting misspelt questions (retrieval/spelling.py)
+    spelling_min_length: int = 5         # shorter words are never changed
+    spelling_min_seen: int = 5           # how often the index must use a word before it corrects to it
+
     # Approximate vector search, built by itself for large indexes only (ingest/ann.py). At 13,000
     # chunks it lost 0.0025 nDCG@10 on near-identical tables to save 6 ms; at 72,000 it lost 0.0016
     # and saved 31 ms.

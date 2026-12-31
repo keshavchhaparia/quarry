@@ -49,6 +49,9 @@ DEFAULT_CANDIDATES = 30
 # Turns hybrid_weight into the multiplier of the keyword share, so that the default means "equal".
 # Indexes store 0.25 from when ranks were fused; this keeps their stored value right.
 KEYWORD_SCALE = 1 / DEFAULT_HYBRID_WEIGHT
+# How much words standing together, as in the question, count next to the words themselves. "Error
+# code" is then worth more than an error here and a code there. Best of 0.25 and 0.5 on public data.
+PAIR_SHARE = 0.5
 
 
 def clamp_k(requested, configured=None):
@@ -176,16 +179,50 @@ fused AS (
         SELECT *, COALESCE((sim - min(sim) OVER ()) / NULLIF(max(sim) OVER () - min(sim) OVER (), 0), 1) AS scaled
         FROM vec
     ) v FULL OUTER JOIN kw k USING (id)
+),
+asked AS (
+    -- The question's neighbouring words, stop words aside ("reset the terminal": reset, terminal),
+    -- each pair worth more the rarer its words are.
+    SELECT DISTINCT ON (word, next) rarity + next_rarity AS weight,
+           tsquery_phrase(word_query, next_query, 1)
+             || tsquery_phrase(word_query, next_query, 2)       -- a word in between
+             || tsquery_phrase(word_query, next_query, 3) AS phrase
+    FROM (
+        SELECT word, rarity, lead(word) OVER w AS next, lead(rarity) OVER w AS next_rarity,
+               word_query, lead(word_query) OVER w AS next_query
+        FROM (
+            SELECT q.lexeme AS word, unnest(q.positions) AS position,
+                   -- quoted by hand: a backslash makes quote_literal add an E, which tsquery rejects
+                   ('''' || replace(replace(q.lexeme, '\\', '\\\\'), '''', '''''') || '''')::tsquery AS word_query,
+                   ln(1 + (i.chunk_count + 0.5) / (COALESCE(cardinality(p.chunk_ids), 0) + 0.5)) AS rarity
+            FROM indexes i CROSS JOIN unnest(keyword_terms(%(qtext)s)) q
+            LEFT JOIN keyword_postings p ON p.index_id = i.id AND p.term = q.lexeme
+            WHERE i.id = %(index_id)s AND %(kw_weight)s > 0
+        ) words_in_order
+        WINDOW w AS (ORDER BY position, word)
+    ) neighbours
+    WHERE next IS NOT NULL AND next <> word
+),
+paired AS (
+    -- Which of them stand together in each candidate. Only candidates are looked at, so this needs
+    -- nothing stored and costs the same at any index size.
+    SELECT f.id, sum(a.weight) / (SELECT sum(weight) FROM asked) AS share
+    FROM fused f JOIN chunks t ON t.id = f.id
+    -- OFFSET 0 makes Postgres prepare a chunk's words once, not again for every pair.
+    CROSS JOIN LATERAL (SELECT keyword_terms(coalesce(t.heading, '')) || t.tsv AS terms OFFSET 0) text
+    JOIN asked a ON text.terms @@ a.phrase
+    GROUP BY f.id
 )
 SELECT c.id                                  AS chunk_id,
        c.document_id                         AS document_id,
        COALESCE(p.content, c.content)        AS content,
        COALESCE(p.heading, c.heading)        AS heading,
-       f.score, f.vrank, f.krank, f.sim, c.meta
+       f.score + %(pair_weight)s * COALESCE(pairs.share, 0) AS score, f.vrank, f.krank, f.sim, c.meta
 FROM fused f
 JOIN chunks c ON c.id = f.id
+LEFT JOIN paired pairs ON pairs.id = f.id
 LEFT JOIN chunks p ON p.id = c.parent_id AND %(expand_parents)s
-ORDER BY f.score DESC, f.id
+ORDER BY score DESC, f.id
 LIMIT %(k)s
 """
 
@@ -239,6 +276,7 @@ def retrieve(
         "k": k,
         "cand": candidates,
         "kw_weight": float(hybrid_weight) * KEYWORD_SCALE,
+        "pair_weight": float(hybrid_weight) * KEYWORD_SCALE * PAIR_SHARE,
         "expand_parents": expand_parents,
     }
 
@@ -305,6 +343,7 @@ def explain(index_id: str, embedding_dim: int, query_text: str,
         "index_id": index_id, "qvec": _vec_literal(query_vector), "qtext": query_text,
         "k": kw.get("k", 4), "cand": kw.get("candidates", 30),
         "kw_weight": kw.get("hybrid_weight", DEFAULT_HYBRID_WEIGHT) * KEYWORD_SCALE,
+        "pair_weight": kw.get("hybrid_weight", DEFAULT_HYBRID_WEIGHT) * KEYWORD_SCALE * PAIR_SHARE,
         "expand_parents": kw.get("expand_parents", True),
     }
     with conn() as c, c.cursor() as cur:

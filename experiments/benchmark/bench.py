@@ -25,6 +25,7 @@ import numpy as np
 
 import public_data
 import stack
+from messy import MESSY
 from scoring import METRICS, mean_interval, percentiles, score
 
 RESULTS = Path(__file__).resolve().parent / "results"
@@ -120,7 +121,7 @@ def machine():
 def run(args):
     request = json.loads(args.request)
     config = {**INDEX, **json.loads(args.index)}
-    result = {"label": args.label, "index": config, "request": request, "machine": machine(), "sets": {}}
+    result = {"label": args.label, "index": config, "request": request, "questions_as": args.questions_as, "machine": machine(), "sets": {}}
     QUESTION_SCORES.mkdir(parents=True, exist_ok=True)
     per_question = {}
     api_env = dict(pair.split("=", 1) for pair in args.api_env)
@@ -128,6 +129,7 @@ def run(args):
         for name in public_data.names(args.sets):
             docs, questions = public_data.load(name)
             questions = questions[:: max(1, len(questions) // args.questions)][:args.questions] if args.questions else questions
+            questions = [{**q, "text": MESSY[args.questions_as](q["text"])} for q in questions]
             saved = upload(client, name, docs)
             index = build(client, saved["kb_id"], config)
             body = {"index_id": index["id"], **request}
@@ -182,6 +184,7 @@ def main():
     p.add_argument("--index", default="{}", help="JSON fields that replace parts of the index config")
     p.add_argument("--api-env", action="append", default=[], metavar="NAME=VALUE")
     p.add_argument("--questions", type=int, help="score an even sample of this many per set")
+    p.add_argument("--questions-as", default="as asked", choices=list(MESSY), help="make them messy first")
     p.add_argument("--no-timing", action="store_true")
     p.set_defaults(do=run)
     p = commands.add_parser("compare")

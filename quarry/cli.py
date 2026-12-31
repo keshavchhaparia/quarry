@@ -20,8 +20,8 @@ def migrate() -> None:
             cur.execute(f.read_text())
             c.commit()
         print("ok")
-    from .ingest.pipeline import backfill_keyword_postings
-    print(f"keyword scores added to {backfill_keyword_postings()} existing index(es)")
+    from .ingest.pipeline import backfill_keywords
+    print(f"{backfill_keywords()} keyword table(s) filled for existing indexes")
     print(f"schema '{settings().db_schema}' is up to date")
 
 

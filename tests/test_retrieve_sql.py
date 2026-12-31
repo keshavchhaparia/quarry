@@ -117,6 +117,28 @@ def test_keywords_count_by_how_much_of_the_question_they_match(index_id):
     assert 0 < score_of_zebra("zebra stripes grazing savanna") < 0.5
 
 
+def test_words_that_stand_together_count_more(index_id):
+    apart, together = "code for the printer when an error shows", "shows the printer for when an error code"
+    for n, text in enumerate((apart, together)):
+        _add(index_id, text, _unit(5 + n))
+    scores = {h.content: h.score for h in _retrieve(index_id, k=10, q="error code")}
+    assert scores[together] > scores[apart]
+    # a stop word in between, in the question or the text, does not part them
+    scores = {h.content: h.score for h in _retrieve(index_id, k=10, q="an error in the code")}
+    assert scores[together] > scores[apart]
+    # and with keywords off, pairs are off too
+    assert {h.score for h in _retrieve(index_id, k=10, q="error code", hybrid_weight=0.0)
+            if h.content in (apart, together)} == {0.0}
+
+
+@pytest.mark.parametrize("question", [
+    "it's the O'Brien's file", r"open C:\\temp\\new now", "a & b | !c <-> (d):*", "'; DROP TABLE chunks; --", "the", "", "zebra zebra",
+    "see http://example.com/a/b?c=d and mail me@example.com about state-of-the-art v1.2.3"])
+def test_any_question_is_safe(index_id, question):
+    assert len(_retrieve(index_id, k=3, q=question)) == 3
+    assert _retrieve(index_id, k=3, q=question, mmr_lambda=0.5)
+
+
 def test_keyword_only_hit_has_no_similarity(index_id):
     # candidates=1 keeps only the exact match in the dense set; "zebra" arrives by
     # keyword alone and never had a distance computed.
@@ -211,12 +233,12 @@ def test_common_words_keep_only_their_best_chunks(index_id, monkeypatch):
 def test_backfill_covers_old_indexes_once(index_id):
     import psycopg
 
-    from quarry.ingest.pipeline import backfill_keyword_postings
+    from quarry.ingest.pipeline import backfill_keywords
     with psycopg.connect(URL, autocommit=True) as c:
         c.execute("DELETE FROM quarry.keyword_postings WHERE index_id = %s", (index_id,))
         c.execute("UPDATE quarry.indexes SET chunk_count = 3 WHERE id = %s", (index_id,))
-    assert backfill_keyword_postings() >= 1
-    assert backfill_keyword_postings() == 0
+    assert backfill_keywords() >= 1
+    assert backfill_keywords() == 0
     assert _retrieve(index_id, k=3, hybrid_weight=1.0, q="zebra")
 
 

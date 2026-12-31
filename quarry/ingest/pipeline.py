@@ -145,16 +145,26 @@ def build_keyword_postings(cur, index_id: str) -> None:
                 (index_id, cfg.keyword_k1, cfg.keyword_b, cfg.keyword_max_postings))
 
 
-def backfill_keyword_postings() -> int:
-    """Give indexes built before BM25 their keyword scores. Returns how many needed it."""
+def build_index_words(cur, index_id: str) -> None:
+    """List the words an index uses, for spelling correction (migrations/006_index_words.sql)."""
+    cur.execute("SELECT build_index_words(%s)", (index_id,))
+
+
+def backfill_keywords() -> int:
+    """Give indexes built by an older version their keyword scores and word lists. Returns how
+    many builds that took."""
+    return _backfill("keyword_postings", build_keyword_postings) + _backfill("index_words", build_index_words)
+
+
+def _backfill(table: str, build) -> int:
     with conn() as c, c.cursor() as cur:
         # The API and the worker both migrate at boot: one does the work, the other waits.
         cur.execute("SELECT pg_advisory_xact_lock(hashtext('quarry:keyword_postings'))")
         cur.execute("SELECT id FROM indexes i WHERE status = 'ready' AND chunk_count > 0 "
-                    "AND NOT EXISTS (SELECT 1 FROM keyword_postings k WHERE k.index_id = i.id)")
+                    f"AND NOT EXISTS (SELECT 1 FROM {table} k WHERE k.index_id = i.id)")
         missing = [row["id"] for row in cur.fetchall()]
         for index_id in missing:
-            build_keyword_postings(cur, index_id)
+            build(cur, index_id)
         c.commit()
     return len(missing)
 
@@ -273,6 +283,7 @@ def build_index(index_id: str) -> dict:
 
         with conn() as c, c.cursor() as cur:
             build_keyword_postings(cur, index_id)
+            build_index_words(cur, index_id)
             c.commit()
         build_ann_index(index_id, dim, total_chunks)
 
@@ -283,7 +294,7 @@ def build_index(index_id: str) -> dict:
                 "build_seconds=%s, built_at=now() WHERE id=%s",
                 (total_chunks, len(docs), elapsed, index_id))
             cur.execute(f"ANALYZE {vtable}")
-            cur.execute("ANALYZE keyword_postings")
+            cur.execute("ANALYZE keyword_postings, index_words")
             c.commit()
         return {"index_id": index_id, "chunks": total_chunks, "documents": len(docs),
                 "seconds": round(elapsed, 2)}

@@ -1,0 +1,107 @@
+{
+ "baseline": {
+  "finqa": 0.3334,
+  "xquad-hi": 0.4898,
+  "qmsum": 0.6116,
+  "2wikimqa": 0.9844,
+  "wands": 0.7562
+ },
+ "word pairs +0.5": {
+  "gain": [
+   0.0448,
+   0.0411,
+   0.0485
+  ],
+  "sets": {
+   "finqa": 0.0247,
+   "xquad-hi": 0.1794,
+   "qmsum": 0.0181,
+   "2wikimqa": 0.0029,
+   "wands": -0.0011
+  }
+ },
+ "pairs in candidates 0.5": {
+  "gain": [
+   0.0406,
+   0.0372,
+   0.044
+  ],
+  "sets": {
+   "finqa": 0.0356,
+   "xquad-hi": 0.1463,
+   "qmsum": 0.0158,
+   "2wikimqa": 0.0046,
+   "wands": 0.0005
+  }
+ },
+ "pairs added 0.25, k1=1.2 b=0.5": {
+  "gain": [
+   0.0315,
+   0.0283,
+   0.0347
+  ],
+  "sets": {
+   "finqa": 0.0207,
+   "xquad-hi": 0.1115,
+   "qmsum": 0.0175,
+   "2wikimqa": 0.0028,
+   "wands": 0.0049
+  }
+ },
+ "two models: gte-base": {
+  "gain": [
+   0.0155,
+   0.0098,
+   0.0211
+  ],
+  "sets": {
+   "finqa": -0.014,
+   "xquad-hi": 0.0378,
+   "qmsum": 0.0324,
+   "2wikimqa": 0.0045,
+   "wands": 0.0168
+  }
+ },
+ "gte-base + joint pairs 0.5": {
+  "gain": [
+   0.0132,
+   0.0074,
+   0.0192
+  ],
+  "sets": {
+   "finqa": -0.0142,
+   "xquad-hi": 0.0192,
+   "qmsum": 0.0301,
+   "2wikimqa": 0.0058,
+   "wands": 0.0253
+  }
+ },
+ "bm25 k1=1.2 b=0.5": {
+  "gain": [
+   0.0028,
+   0.001,
+   0.0045
+  ],
+  "sets": {
+   "finqa": -0.001,
+   "xquad-hi": 0.0104,
+   "qmsum": 0.0056,
+   "2wikimqa": 0.0001,
+   "wands": -0.0012
+  }
+ },
+ "joint pairs 0.5, k1=1.2 b=0.5": {
+  "gain": [
+   0.0008,
+   -0.0016,
+   0.0033
+  ],
+  "sets": {
+   "finqa": 0.0029,
+   "xquad-hi": -0.0053,
+   "qmsum": 0.0016,
+   "2wikimqa": 0.0005,
+   "wands": 0.0043
+  }
+ }
+}

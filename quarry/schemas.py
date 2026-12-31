@@ -94,6 +94,7 @@ class RetrieveRequest(BaseModel):
     mmr_lambda: float | None = Field(None, ge=0.0, le=1.0)
     metadata_filter: dict[str, Any] | None = None
     rerank: bool | None = Field(None, description="Reorder with the cross-encoder: more accurate, slower")
+    correct_spelling: bool | None = Field(None, description="Correct typos to words the documents use. On by default")
 
 
 class HitOut(BaseModel):
@@ -112,6 +113,7 @@ class HitOut(BaseModel):
 class RetrieveResponse(BaseModel):
     index_id: str
     hits: list[HitOut]
+    corrected_query: str | None = Field(None, description="The question as searched, when typos were corrected")
     timings_ms: dict[str, float]
 
 
