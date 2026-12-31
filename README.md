@@ -427,7 +427,7 @@ more varied results, 1 by default) and `"correct_spelling": false` (on by defaul
   - `granite-multilingual` (384 dim, local Sentence Transformer, for other languages)
   - `gte-base` (768 dim, local Sentence Transformer, the default until December 2026)
   - `bge-small` (384 dim, local Sentence Transformer)
-  - `qwen3-0.6b` (1024 dim, local Sentence Transformer)
+  - `qwen3-0.6b` (1024 dim, local Sentence Transformer; best on tables and code, but slow on a CPU)
   - `openai-3-small` (1536 dim, requires `OPENAI_API_KEY`)
   - `tei-gte-base`, `tei-qwen3` (TEI server; requires `QUARRY_TEI_URL`)
 
@@ -612,6 +612,8 @@ These are fail-safe guards learned from production incidents.
 - **`score` has a new scale.** Use `similarity` for thresholds.
 - **Look for indexes that store `hybrid_weight` 0.5.** It now counts keywords twice as much as the
   default of 0.25.
+- **Questions for `qwen3-0.6b` now carry the instruction the model expects.** Rankings improve and stored
+  vectors stay valid, but `similarity` values change, so check any threshold on such an index.
 - **The reranker stays off.** Upgrading does not turn it on.
 - **Going back:** the migrations only add to the schema, and the older code does not use what they
   add. It cannot search an index built with `granite-small`, so keep the old index until you are sure.

@@ -20,7 +20,7 @@ import threading
 
 import numpy as np
 
-from ..base import EMBEDDERS
+from ..base import EMBEDDERS, QWEN3_QUERY_PREFIX
 
 log = logging.getLogger("quarry.embedder")
 
@@ -156,3 +156,4 @@ class BgeSmall(_STBase):
 class Qwen3Embedding(_STBase):
     model_id = "Qwen/Qwen3-Embedding-0.6B"
     dim = 1024
+    query_prefix = QWEN3_QUERY_PREFIX
