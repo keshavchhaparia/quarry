@@ -22,6 +22,7 @@ class ParsedDoc:
     native: Any | None = None
     native_kind: str | None = None          # e.g. "docling_json"
     meta: dict = field(default_factory=dict)
+    figures: dict[int, bytes] = field(default_factory=dict)     # PNGs by number; described in meta["figures"]
 
 
 @dataclass

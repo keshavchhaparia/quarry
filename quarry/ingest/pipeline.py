@@ -15,10 +15,11 @@ from datetime import datetime, timezone
 from ..adapters.base import CHUNKERS, EMBEDDERS, PARSERS, ParsedDoc, RawChunk
 from .ann import build_ann_index, drop_ann_index
 from .enrich import apply_contextual, apply_parent_child
+from .figures import attach
 from ..config import settings
 from ..db import conn
 from ..models import vector_table_name
-from ..storage.objects import document_key, parsed_key, store
+from ..storage.objects import document_key, figure_key, parsed_key, store
 
 log = logging.getLogger("quarry.pipeline")
 
@@ -31,7 +32,7 @@ log = logging.getLogger("quarry.pipeline")
 # degenerate index; heading-awareness was added to the recursive chunker and two
 # consecutive rebuilds still produced 0 headings. In each case the config was byte
 # identical, so the build was treated as already done.
-PIPELINE_VERSION = 6
+PIPELINE_VERSION = 7
 
 
 def config_hash(config: dict) -> str:
@@ -113,6 +114,8 @@ def parse_document(document_id: str, parser_name: str | None = None) -> dict:
         store().put(key, json.dumps(
             {"text": parsed.text, "native": parsed.native,
              "native_kind": parsed.native_kind, "meta": parsed.meta}).encode())
+        for n, png in parsed.figures.items():
+            store().put(figure_key(str(doc["collection_id"]), document_id, n), png)
 
         with conn() as c, c.cursor() as cur:
             cur.execute(
@@ -236,6 +239,7 @@ def build_index(index_id: str) -> dict:
                 raw_chunks = chunker.chunk(parsed, params)
             if not raw_chunks:
                 continue
+            attach(raw_chunks, parsed.meta.get("figures", []), str(doc["id"]))
 
             contexts = (apply_contextual(raw_chunks, parsed,
                                          enrich_cfg.get("contextual_model", "gpt-4.1-mini"))

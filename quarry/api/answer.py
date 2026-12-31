@@ -174,5 +174,5 @@ async def answer(request: Request,
     return _reply(
         "\n\n---\n\n".join(parts) or "No relevant information found in the knowledge base.",
         [{"content": h.content, "heading": h.heading, "score": round(h.score, 6),
-          "document": str(h.document_id)} for h in hits],
+          "document": str(h.document_id), "figures": h.meta.get("figures", [])} for h in hits],
         str(kb_id), str(idx["id"]), elapsed)

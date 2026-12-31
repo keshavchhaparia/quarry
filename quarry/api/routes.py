@@ -5,19 +5,19 @@ import json
 import re
 import uuid
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
 
 from ..adapters.base import CHUNKERS, EMBEDDERS, PARSERS
 from ..config import settings
 from ..db import conn
 from ..ingest import queue
-from ..ingest.pipeline import config_hash
+from ..ingest.pipeline import PIPELINE_VERSION, config_hash
 from ..retrieval.search import search
 from ..schemas import (
     CollectionCreate, CollectionOut, DocumentOut, HitOut, IndexCreate, IndexOut, JobOut,
     RetrieveRequest, RetrieveResponse,
 )
-from ..storage.objects import document_key, sha256, store
+from ..storage.objects import document_key, figure_key, sha256, store
 from .deps import require_token
 
 router = APIRouter(dependencies=[Depends(require_token)])
@@ -94,9 +94,13 @@ async def upload_documents(collection_id: str, files: list[UploadFile] = File(..
                         (collection_id, digest))
             existing = cur.fetchone()
 
-        if existing:      # same bytes already here — do not re-store or re-parse
+        if existing:      # same bytes already here: not stored again, and parsed again only for a newer parser
+            outdated = (existing["parse_status"] == "ready"
+                        and existing["meta"].get("pipeline_version") != PIPELINE_VERSION)
+            job_id = (queue.enqueue("parse_document", {"document_id": str(existing["id"])}, collection_id)
+                      if outdated else None)
             out.append(DocumentOut(**{**existing, "id": str(existing["id"]),
-                                      "collection_id": str(existing["collection_id"])}))
+                                      "collection_id": str(existing["collection_id"]), "job_id": job_id}))
             continue
 
         store().put(key, data)
@@ -123,6 +127,19 @@ def list_documents(collection_id: str):
         rows = cur.fetchall()
     return [DocumentOut(**{**r, "id": str(r["id"]), "collection_id": str(r["collection_id"])})
             for r in rows]
+
+
+@router.get("/documents/{document_id}/figures/{n}", response_class=Response,
+            responses={200: {"content": {"image/png": {}}}})
+def get_figure(document_id: uuid.UUID, n: int):
+    """An image from a document. Hits link here from `meta.figures[].url`."""
+    with conn() as c, c.cursor() as cur:
+        cur.execute("SELECT collection_id FROM documents WHERE id=%s", (document_id,))
+        row = cur.fetchone()
+    key = row and figure_key(str(row["collection_id"]), str(document_id), n)
+    if key is None or not store().exists(key):
+        raise HTTPException(404, "figure not found")
+    return Response(store().get(key), media_type="image/png")
 
 
 # ------------------------------------------------------------------------- indexes

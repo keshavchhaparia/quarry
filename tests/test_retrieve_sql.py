@@ -248,3 +248,14 @@ def test_vectors_are_stored_in_the_row(index_id):
         storage = c.execute("SELECT attstorage FROM pg_attribute WHERE attname = 'embedding' "
                             f"AND attrelid = 'quarry.chunk_vectors_{DIM}'::regclass").fetchone()[0]
     assert storage in ("p", b"p")
+
+
+def test_a_tables_amounts_do_not_make_it_look_long(index_id):
+    amounts = " ".join(f"{n},{n}" for n in range(100, 160))
+    words = " ".join(f"filler{n}" for n in range(120))
+    _add(index_id, f"turnover {amounts}", _unit(5))
+    _add(index_id, f"turnover {words}", _unit(6))
+    scores = {h.content[:12]: h.score for h in _retrieve(index_id, k=10, q="turnover")}
+    assert scores["turnover 100"] > scores["turnover fil"]
+    found = next(h for h in _retrieve(index_id, k=10, q="150") if h.content.startswith("turnover 100"))
+    assert found.keyword_rank == 1                      # numbers are still searchable

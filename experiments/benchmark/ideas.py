@@ -31,7 +31,7 @@ def unit(x):
 
 # ------------------------------------------------------------------------------ keywords
 def keyword_settings(k1, b):
-    return lambda data: ranked(data, shares=data.keyword(bm25(data.chunk_words, k1, b)))
+    return lambda data: ranked(data, shares=data.keyword(bm25(data.chunk_words, k1, b, length=data.chunk_lengths)))
 
 
 def tokens(text):
@@ -217,7 +217,7 @@ def joint(amount, k1=1.5, b=0.75):
         vocabulary = {}
         wanted = (grams(asked, make, vocabulary, True) > 0).astype(np.float32)
         pair_scores = bm25(grams(texts, make, vocabulary, False), k1, b)
-        word_scores = bm25(data.chunk_words, k1, b)
+        word_scores = bm25(data.chunk_words, k1, b, length=data.chunk_lengths)
 
         def total(q, s):
             return np.asarray((q @ s.T).todense(), dtype=np.float32), q @ np.asarray(s.max(0).todense()).ravel()
@@ -268,7 +268,7 @@ def pairs_added(amount, k1, b, weight=1.0):
         scores = bm25(grams(texts, make, vocabulary, False), k1, b)
         reach = wanted @ np.asarray(scores.max(0).todense()).ravel()
         extra = np.asarray((wanted @ scores.T).todense(), dtype=np.float32) / np.maximum(reach, 1e-9)[:, None]
-        return ranked(data, shares=data.keyword(bm25(data.chunk_words, k1, b)) + amount * extra, weight=weight)
+        return ranked(data, shares=data.keyword(bm25(data.chunk_words, k1, b, length=data.chunk_lengths)) + amount * extra, weight=weight)
     return idea
 
 
@@ -276,7 +276,7 @@ def pairs_among_candidates(amount, k1=1.5, b=0.75, divide_by="all", rarity=sum):
     """Word pairs looked for only in the chunks both searches already found: nothing more is stored.
     A pair counts by how rare its words are, and only by being there or not."""
     def idea(data):
-        words = bm25(data.chunk_words, k1, b)
+        words = bm25(data.chunk_words, k1, b, length=data.chunk_lengths)
         shares = data.keyword(words)
         stem = stems(sorted({w for q in data.questions for w in tokens(q["text"])}))
         has_pair = {}

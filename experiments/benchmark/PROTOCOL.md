@@ -97,3 +97,16 @@ of them are in `ideas.py`, with every score in `results/ideas-tune.json`.
   median rose by 5 ms at most. It was kept for what it does on questions with typos.
 - **The large-index changes were chosen on one mixed index of all 14 sets,** held-out ones included, by how
   many of the true nearest chunks were found. There is no unseen check of them.
+
+## Third round (2026-12-31)
+
+- **Numbers no longer count towards a chunk's length in keyword search.** This misses the ship rule: the
+  tuning average rose by 0.0024 (+0.0015 to +0.0034), where 0.01 was asked for, because only tables have
+  enough numbers to be affected. It was kept because it targets the weakest kind of data, costs nothing
+  per question and lost at most 0.0022 on any of the 14 sets. TAT-QA gained 0.019. FinQA, a held-out set
+  of tables that was not used to find it, gained 0.014.
+- **Held-out sets have now been scored three times.** The next round needs new ones.
+- **Not shipped as defaults, compared offline only:** `qwen3-0.6b` and `modernbert-embed-base`, instead of
+  granite-small or beside it. No model won on every kind of data. Qwen3 as a replacement lost 0.039 on
+  SciFact.
+- **Images are not benchmarked.** None of these sets has any.

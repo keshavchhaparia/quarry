@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from dataclasses import dataclass
 from functools import cached_property
 
@@ -27,6 +28,7 @@ from vector_cache import VectorCache
 FOLDER = public_data.CACHE / "lab"
 CANDIDATES, KEYWORD_WEIGHT = 30, 1.0      # per arm; 1.0 is what hybrid_weight 0.25 means
 K1, B, MAX_POSTINGS = 1.5, 0.75, 2000     # quarry/config.py
+NUMBER = re.compile(r"^[-+]?[0-9.,/%]+$")
 
 
 def postgres_words(texts):
@@ -58,10 +60,11 @@ def word_matrix(name, part, texts, vocabulary):
     return sparse.csr_matrix((counts, (rows, columns)), shape=(len(texts), len(vocabulary)), dtype=np.float32)
 
 
-def bm25(counts, k1=K1, b=B, max_postings=MAX_POSTINGS):
-    """BM25 score of every word in every chunk, as migrations/004 computes it (chunks x words)."""
+def bm25(counts, k1=K1, b=B, max_postings=MAX_POSTINGS, length=None):
+    """BM25 score of every word in every chunk, as migrations/007 computes it (chunks x words).
+    `length` is each chunk's; by default every word counts."""
     n = counts.shape[0]
-    length = np.asarray(counts.sum(1)).ravel()
+    length = np.asarray(counts.sum(1)).ravel() if length is None else length
     df = np.asarray((counts > 0).sum(0)).ravel()
     idf = np.log(1 + (n - df + 0.5) / (df + 0.5))
     m = counts.tocoo()
@@ -123,10 +126,12 @@ class Dataset:
         chunks = word_matrix(self.name, part, self.texts, vocabulary)
         size = len(vocabulary)
         asked = word_matrix(self.name, "-".join(filter(None, ("questions", self.questions_as, self.label))), [q["text"] for q in self.questions], vocabulary)
-        return chunks, asked[:, :size].astype(bool).astype(np.float32)
+        is_word = np.array([not NUMBER.match(w) for w in list(vocabulary)[:size]])
+        return chunks, asked[:, :size].astype(bool).astype(np.float32), np.asarray(chunks[:, is_word].sum(1)).ravel()
 
     chunk_words = property(lambda self: self._words[0])
     question_words = property(lambda self: self._words[1])
+    chunk_lengths = property(lambda self: self._words[2])      # without numbers
 
     def keyword(self, scores=None):
         """Each question's share of the best score its words could reach (questions x chunks, dense)."""
@@ -137,7 +142,7 @@ class Dataset:
 
     @cached_property
     def bm25(self):
-        return bm25(self.chunk_words)
+        return bm25(self.chunk_words, length=self.chunk_lengths)
 
     @cached_property
     def shares(self):

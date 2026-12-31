@@ -68,6 +68,11 @@ class Settings(BaseSettings):
     ingest_embed_batch: int = 64
     ingest_concurrency: int = 1
 
+    # images kept with their chunks (ingest/figures.py). Pixels of the saved image.
+    figure_scale: float = 2.0            # PDF pages are drawn at 72 dpi times this
+    figure_min_px: int = 128             # shorter side; smaller ones are icons and bullets
+    figure_max_px: int = 2000            # longer side; larger ones are scaled down
+
     # keyword search (BM25, scored when an index is built)
     keyword_k1: float = 1.5              # how fast repeating a word stops adding to the score
     keyword_b: float = 0.75              # how much long chunks are marked down
