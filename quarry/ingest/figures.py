@@ -2,8 +2,9 @@
 
 A text index drops every image, so an agent could be told how to seat a card but never shown the
 diagram beside that sentence. The parser saves each image and leaves a marker where it stood. The
-marker goes through any chunker like a word, then becomes `meta.figures` on the chunk it ended up in,
-and leaves the text. No model looks at the image: it is found through the text around it.
+marker goes through any chunker like a word, then becomes `meta.figures` on the chunk it ended up in.
+In the text it gives way to the labels printed in the image, when the file holds them as text, as a
+PDF's drawings do. No model looks at the image: it is found through its labels and the text around it.
 """
 from __future__ import annotations
 
@@ -31,6 +32,11 @@ def to_png(image, min_side: int, max_side: int) -> tuple[bytes, int, int] | None
     return out.getvalue(), *image.size
 
 
+def _labels(figure: dict | None) -> str:
+    # Added here and not in the parsed text, so labels do not move the chunk boundaries.
+    return f"\n[Image: {figure['text']}]" if figure and figure.get("text") else ""
+
+
 def attach(chunks: list[RawChunk], figures: list[dict], document_id: str) -> None:
     """Turn the markers in each chunk into `meta.figures`, in place."""
     known = {figure["n"]: figure for figure in figures}
@@ -38,7 +44,7 @@ def attach(chunks: list[RawChunk], figures: list[dict], document_id: str) -> Non
         found = [int(n) for n in dict.fromkeys(MARKER.findall(chunk.content))]
         if not found:
             continue
-        # A section holding only an image is still findable, by its heading.
-        chunk.content = MARKER.sub("", chunk.content).strip() or chunk.heading or "Image"
+        # A section holding only an unlabelled image is still findable, by its heading.
+        chunk.content = MARKER.sub(lambda m: _labels(known.get(int(m[1]))), chunk.content).strip() or chunk.heading or "Image"
         chunk.meta["figures"] = [{**known[n], "url": f"/v1/documents/{document_id}/figures/{n}"}
                                  for n in found if n in known]

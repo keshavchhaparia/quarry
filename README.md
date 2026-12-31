@@ -46,7 +46,7 @@ That split buys three things that are otherwise impossible:
 | Stage | What happens | Why |
 |---|---|---|
 | **Parse** | Docling (layout-aware, local models) for PDFs and office files, cheap parsers for markdown, text and HTML. OCR only on pages without a text layer | Naive PDF extraction kept 44-62% less of the real text and left navigation boilerplate in every chunk. Always-on OCR cost 2.2x the time for byte-identical output |
-| **Images** | Each picture in a PDF or office file is saved, and linked from the chunk it stands beside. Icons are skipped | An agent can show the diagram along with the sentence about it. No model looks at the picture: it is found through the text around it |
+| **Images** | Each picture in a PDF or office file is saved, and linked from the chunk it stands beside. Icons are skipped | An agent can show the diagram along with the sentence about it. No model looks at the picture: it is found through the text around it and the labels printed in it, when the PDF holds them as text |
 | **Chunk** | Recursive, structure-aware or fixed chunkers, packed to a target size. Each chunk keeps the heading path of its section | The headings are free context: a flat corpus without them scored 0.73 against 0.84 with them |
 | **Enrich** | Optional parent-child (a chunk can expand to its whole section) and LLM contextual summaries | Both are measured per corpus, not assumed: contextual summaries scored lower than plain headings on a structured manual |
 | **Embed** | Local sentence-transformer models (granite-small by default), micro-batched across callers | Scored above gte-base on public data in less than half the time, and no query leaves the deployment |
@@ -397,7 +397,7 @@ curl -X POST http://localhost:8080/v1/retrieve \
 | `POST /v1/retrieve` with `rerank: true` | accurate mode for this request (off by default). Hits also carry `rerank_score`, and are in the final order |
 | `POST /v1/retrieve` with `index_id` | query a **specific** index — how A/B and evaluation work |
 | `POST /v1/retrieve` with `correct_spelling: false` | search the question exactly as typed. Otherwise `corrected_query` in the response holds the corrected question, or null |
-| `GET  /v1/documents/{id}/figures/{n}` | an image from a document, as PNG. Hits (and `/answer` results) link to it: `meta.figures` is a list of `{n, page, width, height, caption, url}`. Needs the bearer token |
+| `GET  /v1/documents/{id}/figures/{n}` | an image from a document, as PNG. Hits (and `/answer` results) link to it: `meta.figures` is a list of `{n, page, width, height, caption, text, url}`. Needs the bearer token |
 | `GET  /v1/collections/{id}/quality` | ingestion report: empty sources, duplicates, extraction ratio |
 | `GET  /v1/adapters` | what this deployment can do |
 | `GET  /health` | DB reachability + embedder batching stats |
@@ -488,6 +488,7 @@ All configuration is environment-driven. See [`.env.example`](.env.example) for 
 | `QUARRY_FIGURE_SCALE` | `2.0` | Images in a PDF are drawn at 72 dpi times this. |
 | `QUARRY_FIGURE_MIN_PX` | `128` | Images whose shorter side is below this, in saved pixels, are treated as icons and skipped. |
 | `QUARRY_FIGURE_MAX_PX` | `2000` | Images with a longer side above this are scaled down. |
+| `QUARRY_FIGURE_MAX_TEXT` | `1000` | Characters of printed labels kept per image. |
 | `QUARRY_KEYWORD_B` | `0.75` | BM25: how much long chunks are marked down. Numbers do not count towards length, or every table would look long. Applied when an index is built. |
 | `QUARRY_KEYWORD_MAX_POSTINGS` | `2000` | Chunks kept per word, best first. Bounds the cost of a common word at any index size. |
 | `QUARRY_ANN_MIN_CHUNKS` | `50000` | An index with at least this many chunks gets an approximate (HNSW) vector index when it is built. Smaller ones are searched exactly. |

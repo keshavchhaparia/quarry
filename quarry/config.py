@@ -72,6 +72,7 @@ class Settings(BaseSettings):
     figure_scale: float = 2.0            # PDF pages are drawn at 72 dpi times this
     figure_min_px: int = 128             # shorter side; smaller ones are icons and bullets
     figure_max_px: int = 2000            # longer side; larger ones are scaled down
+    figure_max_text: int = 1000          # characters of printed labels kept per image
 
     # keyword search (BM25, scored when an index is built)
     keyword_k1: float = 1.5              # how fast repeating a word stops adding to the score

@@ -44,6 +44,12 @@ def test_a_chunk_with_only_an_image_is_found_by_its_heading():
     assert chunk.content == "Contents of the box" and numbers(chunk) == [0]
 
 
+def test_printed_labels_take_the_place_of_the_marker():
+    chunk = RawChunk(content=f"The keypad.\n\n{marker(0)}\n\nPress a key.")
+    attach([chunk], [{**FIGURES[0], "text": "Menu key, Enter key"}], "doc")
+    assert chunk.content == "The keypad.\n[Image: Menu key, Enter key]\n\nPress a key."
+
+
 def test_text_without_images_is_left_alone():
     chunk = RawChunk(content="As shown in figure:3 above.")
     attach([chunk], FIGURES, "doc")
@@ -65,10 +71,13 @@ def test_the_parser_saves_images_and_marks_their_place():
     doc = DoclingDocument(name="manual")
     doc.add_text(DocItemLabel.TEXT, "Seat the card.")
     for size in (200, 20):
-        doc.add_picture(image=ImageRef.from_pil(Image.new("RGB", (size, size), "red"), 72))
+        picture = doc.add_picture(image=ImageRef.from_pil(Image.new("RGB", (size, size), "red"), 72))
+        for label in ("Card slot", "Card slot", "Chip"):
+            doc.add_text(DocItemLabel.TEXT, label, parent=picture)
     doc.add_text(DocItemLabel.TEXT, "Now press OK.")
     figures, described = _take_figures(doc)
     assert list(figures) == [0] and figures[0].startswith(b"\x89PNG") and described[0]["width"] == 200
+    assert described[0]["text"] == "Card slot, Chip"
     text = doc.export_to_markdown()
     assert text.index("Seat") < text.index(marker(0)) < text.index("Now press")
     assert "base64" not in doc.model_dump_json()

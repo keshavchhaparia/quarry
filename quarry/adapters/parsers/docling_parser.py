@@ -177,10 +177,19 @@ def _take_figures(doc) -> tuple[dict[int, bytes], list[dict]]:
         if not png:
             continue
         figures[n], width, height = png
+        caption = picture.caption_text(doc).strip()
         described.append({"n": n, "page": picture.prov[0].page_no if picture.prov else None,
-                          "width": width, "height": height, "caption": picture.caption_text(doc).strip()})
+                          "width": width, "height": height, "caption": caption,
+                          "text": _printed_text(doc, picture, skip=caption)[:cfg.figure_max_text]})
         doc.insert_text(sibling=picture, label=DocItemLabel.TEXT, text=marker(n), after=True)
     return figures, described
+
+
+def _printed_text(doc, picture, skip: str) -> str:
+    """The labels printed in an image. Docling reads them but its exports leave them out."""
+    items = (child.resolve(doc) for child in picture.children)
+    labels = (getattr(item, "text", "").strip() for item in items)
+    return ", ".join(dict.fromkeys(label for label in labels if label and label != skip))
 
 
 _IMG_PLACEHOLDER = "<!-- image -->"
