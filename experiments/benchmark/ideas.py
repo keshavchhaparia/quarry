@@ -5,6 +5,7 @@ latency. The ones that do say so. Nothing here knows which dataset it runs on.
 """
 from __future__ import annotations
 
+import json
 import re
 from array import array
 
@@ -317,7 +318,6 @@ def pairs_among_candidates(amount, k1=1.5, b=0.75, divide_by="all", rarity=sum):
 
 def word_frequency(data):
     """{stem: number of chunks with it}, from the cached Postgres words."""
-    import json
     seen = {}
     for words in json.loads((lab.FOLDER / f"words-{data.name}-chunks.json").read_text()):
         for word, _ in words:

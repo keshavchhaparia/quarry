@@ -22,6 +22,10 @@ python bench.py compare before after   # question by question, with a 95% interv
 | `rerankers.py` | What does each reranker add, and what does it cost? |
 | `embedders.py` | Which embedding model? |
 | `failures.py` | Is a missed document ranked too low, or not found at all? |
+| `lab.py`, `ideas.py` | Does a ranking idea help? An offline copy of the fast path answers in seconds, and gives the service's own score on 99 to 100% of questions |
+| `stress.py` | Where does it bend: typos, speech-to-text style, questions with no answer? |
+| `scale.py` | What changes when all 14 sets share one index of 285,000 chunks? |
+| `load.py`, `busy.py` | How fast is it with many clients, and while documents are being indexed? |
 | `load.py` | What happens with several callers at once? |
 
 [`benchmark/PROTOCOL.md`](benchmark/PROTOCOL.md) has the rules, written before the held-out sets were

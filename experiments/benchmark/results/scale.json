@@ -1,0 +1,108 @@
+{
+ "chunks": 285100,
+ "approximate index": true,
+ "seconds": {
+  "build_keyword_postings": 98,
+  "build_index_words": 29,
+  "build_ann_index": 155
+ },
+ "approximate search": {
+  "questions": 700,
+  "ndcg@10, each set alone": 0.6824,
+  "ndcg@10, all in one index": 0.6441,
+  "change": [
+   -0.0384,
+   -0.0491,
+   -0.0285
+  ],
+  "change per set": {
+   "wixqa": -0.034,
+   "fiqa": -0.004,
+   "scifact": -0.036,
+   "emanual": -0.104,
+   "techqa": -0.01,
+   "tatqa": -0.061,
+   "cosqa": -0.065,
+   "xquad-es": -0.048,
+   "xquad-hi": -0.061,
+   "finqa": -0.056,
+   "stackoverflow": -0.009,
+   "wands": -0.005,
+   "2wikimqa": 0.0,
+   "qmsum": -0.044
+  },
+  "timings_ms": {
+   "embed": {
+    "p50": 10.9,
+    "p95": 38.8
+   },
+   "query": {
+    "p50": 14.6,
+    "p95": 55.5
+   },
+   "total": {
+    "p50": 25.7,
+    "p95": 96.4
+   }
+  }
+ },
+ "exact search": {
+  "questions": 700,
+  "ndcg@10, each set alone": 0.6824,
+  "ndcg@10, all in one index": 0.6491,
+  "change": [
+   -0.0332,
+   -0.0427,
+   -0.0242
+  ],
+  "change per set": {
+   "wixqa": -0.034,
+   "fiqa": 0.003,
+   "scifact": -0.028,
+   "emanual": -0.104,
+   "techqa": -0.01,
+   "tatqa": -0.061,
+   "cosqa": -0.065,
+   "xquad-es": -0.04,
+   "xquad-hi": -0.061,
+   "finqa": -0.032,
+   "stackoverflow": -0.009,
+   "wands": -0.001,
+   "2wikimqa": 0.0,
+   "qmsum": -0.024
+  },
+  "timings_ms": {
+   "embed": {
+    "p50": 22.8,
+    "p95": 43.1
+   },
+   "query": {
+    "p50": 170.7,
+    "p95": 216.9
+   },
+   "total": {
+    "p50": 193.1,
+    "p95": 270.8
+   }
+  }
+ },
+ "approximate search, vectors stored by topic (earlier runs, 700 questions)": {
+  "ef_search 200": {
+   "ndcg@10, all in one index": 0.624,
+   "change": [
+    -0.0584,
+    -0.071,
+    -0.0465
+   ],
+   "build_ann_index seconds": 90
+  },
+  "ef_search 400": {
+   "ndcg@10, all in one index": 0.6275,
+   "change": [
+    -0.055,
+    -0.068,
+    -0.0426
+   ]
+  }
+ }
+}

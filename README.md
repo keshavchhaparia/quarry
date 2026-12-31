@@ -56,12 +56,13 @@ That split buys three things that are otherwise impossible:
 ```
 1. {"kb_id": ..., "query": ...}
 2. Resolve the collection's ACTIVE index          the embedder and dimension come from it
-3. Embed the query (micro-batched pool)
+3. Embed the query (micro-batched pool), and correct words no document has
 4. One SQL statement:
      a. filter to this index's chunks             a btree lookup
      b. dense arm:   rank by cosine similarity, top 30 (exact; approximate above 50,000 chunks)
      c. keyword arm: rank by BM25, scored when the index was built, top 30
      d. put both arms on a 0 to 1 scale and add them
+     e. raise candidates that hold the question's neighbouring words together
 5. Optionally diversify (MMR) and expand parents
 6. Accurate mode only: a cross-encoder reads the top candidates, and its order is blended in
 7. Return the top k
@@ -75,6 +76,16 @@ In the fused score, the keyword part is a share of the best score the question's
 reach. A long, loosely worded question matches a small share anywhere and stays mostly semantic.
 An error code that matches in full counts as much as the best dense hit. So one default weight
 works across kinds of data, and `hybrid_weight` rarely needs setting (0 turns keywords off).
+
+**Word pairs.** Separate words lose their order: "net income" is not any "net" and any "income". So a
+candidate also gains when two neighbouring words of the question stand together in it, counted by how
+rare they are. This reads only the candidates, so nothing more is stored and no index is rebuilt.
+
+**Spelling.** A word that no document has cannot match a keyword. If the documents use exactly one slip
+away from it (a letter missing, added, changed or swapped), the question is searched with that word, and
+the response says so in `corrected_query`. Words the documents know, words under five letters, and
+words with capitals after the first letter are left alone. Turn it off with `"correct_spelling": false`, in an index's
+`retrieval` config or in one request.
 
 **Two modes.** *Fast* is the default and suits a voice turn. *Accurate* adds a reranker, and **it is
 off unless you ask for it**: set `"rerank": true` in an index's `retrieval` config or in one
@@ -109,7 +120,8 @@ scores. The scripts are in `eval/` and `scripts/compare-indexes.py`; the ablatio
 
 How good is the ranking on different kinds of data, and how fast? Fourteen public datasets, about
 285,000 chunks, go through the running service. The defaults were chosen on eight tuning sets. The six
-held-out sets were opened once, with the choices fixed. "Before" is the code before the
+held-out sets were not used to choose anything. They were scored once with the first round of changes
+and again with word pairs and spelling correction. "Before" is the code before the
 work of December 2026. Every set was cut with the `recursive` chunker at 200 tokens, not with the
 `docling_hybrid` chunker at 160 that a new index gets by default.
 
@@ -117,46 +129,54 @@ The score is nDCG@10, from 0 to 1. It is higher when the right documents are nea
 
 | Held-out set | chunks | before | fast | accurate |
 |---|---|---|---|---|
-| Hindi (XQuAD) | 243 | 0.141 | 0.490 | 0.744 |
-| Tables (FinQA) | 14,454 | 0.203 | 0.333 | 0.468 |
-| Programming Q&A (StackOverflow) | 28,600 | 0.739 | 0.905 | 0.893 |
-| Products (WANDS) | 89,456 | 0.766 | 0.750 | 0.774 |
-| Long documents (2WikiMQA) | 11,642 | 0.914 | 0.984 | 0.995 |
-| Meeting transcripts (QMSum) | 11,325 | 0.603 | 0.612 | 0.748 |
-| **Average** | | **0.561** | **0.679** | **0.770** |
+| Hindi (XQuAD) | 243 | 0.141 | 0.592 | 0.744 |
+| Tables (FinQA) | 14,454 | 0.203 | 0.366 | 0.468 |
+| Programming Q&A (StackOverflow) | 28,600 | 0.739 | 0.907 | 0.893 |
+| Products (WANDS) | 89,456 | 0.766 | 0.757 | 0.774 |
+| Long documents (2WikiMQA) | 11,642 | 0.914 | 0.989 | 0.995 |
+| Meeting transcripts (QMSum) | 11,325 | 0.603 | 0.631 | 0.748 |
+| **Average** | | **0.561** | **0.707** | **0.770** |
 
 | Tuning set | chunks | before | fast | before, ms p50 / p95 | fast, ms | accurate on CPU, ms |
 |---|---|---|---|---|---|---|
-| Help center (WixQA) | 16,905 | 0.555 | 0.623 | 194 / 358 | 26 / 32 | 344 / 388 |
-| Finance forum (FiQA) | 72,332 | 0.355 | 0.387 | 530 / 733 | 19 / 22 | 290 / 326 |
-| Scientific claims (SciFact) | 8,163 | 0.726 | 0.765 | 119 / 167 | 18 / 22 | 422 / 500 |
-| Product manual (eManual) | 299 | 0.838 | 0.859 | 33 / 43 | 14 / 14 | 258 / 284 |
-| IT support notes (TechQA) | 12,171 | 0.565 | 0.689 | 386 / 1078 | 32 / 60 | 660 / 694 |
-| Tables (TAT-QA) | 12,940 | 0.250 | 0.307 | 134 / 182 | 22 / 26 | 261 / 495 |
-| Code (CoSQA) | 6,297 | 0.478 | 0.615 | 71 / 83 | 15 / 16 | 196 / 423 |
-| Spanish (XQuAD) | 273 | 0.739 | 0.904 | 45 / 61 | 14 / 18 | 413 / 456 |
-| **Average** | | **0.563** | **0.644** | | | |
+| Help center (WixQA) | 16,905 | 0.555 | 0.622 | 194 / 358 | 25 / 33 | 344 / 388 |
+| Finance forum (FiQA) | 72,332 | 0.355 | 0.382 | 530 / 733 | 24 / 30 | 290 / 326 |
+| Scientific claims (SciFact) | 8,163 | 0.726 | 0.771 | 119 / 167 | 21 / 38 | 422 / 500 |
+| Product manual (eManual) | 299 | 0.838 | 0.872 | 33 / 43 | 16 / 27 | 258 / 284 |
+| IT support notes (TechQA) | 12,171 | 0.565 | 0.697 | 386 / 1078 | 33 / 71 | 660 / 694 |
+| Tables (TAT-QA) | 12,940 | 0.250 | 0.359 | 134 / 182 | 23 / 28 | 261 / 495 |
+| Code (CoSQA) | 6,297 | 0.478 | 0.615 | 71 / 83 | 16 / 26 | 196 / 423 |
+| Spanish (XQuAD) | 273 | 0.739 | 0.916 | 45 / 61 | 15 / 26 | 413 / 456 |
+| **Average** | | **0.563** | **0.654** | | | |
 
-- **Fast mode** (the default, no reranker) went from 0.561 to 0.679 on the held-out sets: +0.118, 95% interval +0.109 to
-  +0.127. Products are the only kind that lost, by 0.016.
-- **Accurate mode** adds another 0.091 (+0.085 to +0.098) on the held-out sets, and 0.038 on 200
-  questions from each tuning set (0.638 to 0.677). It uses `ettin-reranker-32m-v1`, a model small enough
+- **Fast mode** (the default, no reranker) went from 0.561 to 0.707 on the held-out sets: +0.146, 95% interval +0.137 to
+  +0.155. Products are the only kind that lost, by 0.009, which is within the noise.
+- **Accurate mode** was measured before word pairs and not since. It then added 0.091 (+0.085 to +0.098)
+  on the held-out sets, and 0.038 on 200 questions from each tuning set (0.638 to 0.677). It uses `ettin-reranker-32m-v1`, a model small enough
   for a CPU. On an Apple GPU it takes about 0.15 s.
 - **Times** are the service's own, one question at a time, on an Apple M5 laptop with 4 CPU threads.
   A server's CPU will differ, so measure there before relying on them.
 - **Under load,** with clients that never pause between questions (WixQA, same laptop, fast mode):
-  1 client 25 ms p50, 4 clients 35 ms, 12 clients 79 ms at 126 questions a second. Before: 216, 721 and
-  2,251 ms, at 6 questions a second at most.
+  1 client 30 ms p50, 4 clients 40 ms, 12 clients 86 ms at 115 questions a second. That is the most it
+  answers here: with 64 clients it falls to 48 a second and 437 ms. Before: 216, 721 and 2,251 ms for
+  1, 4 and 12 clients, at 6 questions a second at most.
+- **While documents are parsed and an index is built,** p50 stays at 30 to 32 ms and p95 at 41 to 44 ms.
+- **Typos:** with one typo in each question, correction adds 0.035 (+0.027 to +0.044) and changes nothing
+  on clean questions. The typos were generated, so expect less on real ones. A corrected question is
+  embedded twice, which costs it about 10 ms.
+- **One large index:** all 14 sets in a single index of 285,100 chunks answer in 26 ms p50 and 96 ms p95.
+  The approximate search scores 0.644 there and an exact one 0.649. Each set in its own index scores 0.682.
 
 **Where it still falls short**
 
 | Kind of data | What happens | What helps |
 |---|---|---|
-| Languages other than English | The default model is trained on English. Hindi scores 0.490 | Set the index's embedder to `granite-multilingual`: Hindi 0.938 |
-| Tables | Questions often leave out the company or the year, and rows look alike. A quarter of the right tables are not in the first 50 results | Accurate mode: 0.257 to 0.411 on TAT-QA |
+| Languages other than English | The default model is trained on English. Hindi scores 0.592 | Set the index's embedder to `granite-multilingual`: Hindi 0.938 |
+| Tables | Questions often leave out the company or the year, and rows look alike. A quarter of the right tables are not in the first 50 results | Word pairs, now built in: 0.307 to 0.359 on TAT-QA. Accurate mode, before them: 0.257 to 0.411 |
 | Forum questions | The question and the answer use different words. A fifth of the right answers are not in the first 50 | Accurate mode, a little |
-| Long meeting transcripts | A question is about a whole meeting, and the index holds 200-token pieces of it | Accurate mode: 0.612 to 0.748 |
-| Short product searches | Keywords add little, and the new embedder is slightly worse than gte-base | Accurate mode: 0.750 to 0.774 |
+| Long meeting transcripts | A question is about a whole meeting, and the index holds 200-token pieces of it | Accurate mode: 0.612 to 0.748, before word pairs |
+| Short product searches | Keywords add little, and the new embedder is slightly worse than gte-base | Accurate mode: 0.750 to 0.774, before word pairs |
+| Questions the documents do not answer | A `similarity` threshold that keeps 95% of real questions stops 85 to 100% of those on another topic, but only 6 to 15% of those on the right topic | Let the model that writes the answer say it does not know |
 
 The rules are in [`experiments/benchmark/PROTOCOL.md`](experiments/benchmark/PROTOCOL.md), and
 [`experiments/`](experiments/) shows how to run it with one command.
@@ -375,6 +395,7 @@ curl -X POST http://localhost:8080/v1/retrieve \
 | `POST /v1/retrieve` | `{kb_id, query, k}` → chunks (hot path). Each hit has `score` (fused; compare within one response) and `similarity` (dense cosine, null for keyword-only hits — the one to threshold on) |
 | `POST /v1/retrieve` with `rerank: true` | accurate mode for this request (off by default). Hits also carry `rerank_score`, and are in the final order |
 | `POST /v1/retrieve` with `index_id` | query a **specific** index — how A/B and evaluation work |
+| `POST /v1/retrieve` with `correct_spelling: false` | search the question exactly as typed. Otherwise `corrected_query` in the response holds the corrected question, or null |
 | `GET  /v1/collections/{id}/quality` | ingestion report: empty sources, duplicates, extraction ratio |
 | `GET  /v1/adapters` | what this deployment can do |
 | `GET  /health` | DB reachability + embedder batching stats |
@@ -394,8 +415,8 @@ Everything is data, which is what makes strategies swappable per KB:
 }
 ```
 
-`retrieval` also takes `"rerank": true` (accurate mode, off by default) and `"mmr_lambda"` (below 1 for
-more varied results, 1 by default).
+`retrieval` also takes `"rerank": true` (accurate mode, off by default), `"mmr_lambda"` (below 1 for
+more varied results, 1 by default) and `"correct_spelling": false` (on by default).
 
 **Available adapters:**
 
@@ -465,7 +486,9 @@ All configuration is environment-driven. See [`.env.example`](.env.example) for 
 | `QUARRY_KEYWORD_B` | `0.75` | BM25: how much long chunks are marked down. Applied when an index is built. |
 | `QUARRY_KEYWORD_MAX_POSTINGS` | `2000` | Chunks kept per word, best first. Bounds the cost of a common word at any index size. |
 | `QUARRY_ANN_MIN_CHUNKS` | `50000` | An index with at least this many chunks gets an approximate (HNSW) vector index when it is built. Smaller ones are searched exactly. |
-| `QUARRY_ANN_EF_SEARCH` | `200` | How widely a question searches the approximate index. Higher is closer to exact, and slower. |
+| `QUARRY_SPELLING_MIN_LENGTH` | `5` | Shorter words are never corrected. |
+| `QUARRY_SPELLING_MIN_SEEN` | `5` | A correction must appear at least this often in the index. |
+| `QUARRY_ANN_EF_SEARCH` | `400` | How widely a question searches the approximate index. Higher is closer to exact, and slower. |
 | `QUARRY_ANN_BUILD_MEMORY` | `512MB` | Postgres memory (`maintenance_work_mem`) for building it. |
 
 ### Reranking (accurate mode)
@@ -573,11 +596,14 @@ These are fail-safe guards learned from production incidents.
 
 `python -m quarry.cli migrate` does the database part, and `scripts/start.sh` runs it at every start.
 
-- **The first run takes longer.** It computes keyword scores for every existing index. A second
+- **The first run takes longer.** It computes keyword scores and a word list for every existing index. A second
   service starting at the same time waits for the first. The time on a large database has not been
   measured, so try it on a copy first.
 - **Upgrade the API and the worker together.** An index built by an old worker after the migration
   has no keyword scores, so only semantic search finds anything in it until `migrate` runs again.
+- **A large index is shuffled when it is built.** From 50,000 chunks its vectors are stored again in random
+  order, so the table needs room for a second copy until Postgres vacuums it. An index that already has
+  an approximate index keeps it as it is; rebuild it to gain from this.
 - **Existing indexes keep their embedder.** Only new ones use `granite-small`. The API loads the
   default embedder and those of all active indexes, so it can hold two models in memory for a while.
   `scripts/configure-railway.sh` still sets `gte-base` as the default; change that line to switch.
@@ -596,7 +622,9 @@ These are measured, not assumed, with the method above.
 
 - **Exact search until 50,000 chunks, then an ANN index per Quarry index.** On 72,000 chunks a
   partial HNSW index took the vector search from 68 ms to 7 ms and nDCG@10 fell by 0.0016. At
-  13,000 chunks it lost 0.0025 to save 6 ms, so small indexes stay exact. A question with a
+  13,000 chunks it lost 0.0025 to save 6 ms, so small indexes stay exact. The vectors are stored in
+  random order first. Built topic by topic, the 285,100-chunk index scored 0.624 instead of 0.644,
+  because some questions got stuck in the wrong topic. A question with a
   metadata filter is always exact.
 - **BM25, not Postgres's own text ranking.** `ts_rank_cd` ignores how rare a word is, and adding it
   made results worse than dense search alone on public data. See [Benchmark](#benchmark).

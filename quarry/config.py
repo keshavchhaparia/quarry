@@ -83,7 +83,9 @@ class Settings(BaseSettings):
     # chunks it lost 0.0025 nDCG@10 on near-identical tables to save 6 ms; at 72,000 it lost 0.0016
     # and saved 31 ms.
     ann_min_chunks: int = 50_000
-    ann_ef_search: int = 200             # how widely each question searches; higher is more exact
+    ann_ef_search: int = 400             # how widely each question searches; higher is more exact.
+    # On 285,000 chunks of mixed topics 200 found 93% of the true nearest chunks and 400 found 97%,
+    # for 2 ms more. Mixed topics are the hard case: a narrow search gets stuck in the wrong one.
     ann_build_memory: str = "512MB"      # Postgres maintenance_work_mem while building
 
     # api — empty by default; set QUARRY_API_TOKENS explicitly outside local profile.

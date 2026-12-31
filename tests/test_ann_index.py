@@ -62,6 +62,19 @@ def test_built_above_the_threshold_and_used(large_index):
     assert not _flag(large_index)
 
 
+def test_vectors_are_shuffled_and_none_is_lost(large_index):
+    def stored():
+        with psycopg.connect(URL) as c:
+            return [r[0] for r in c.execute(f"SELECT chunk_id FROM quarry.chunk_vectors_{DIM} WHERE index_id = %s "
+                                            "ORDER BY ctid", (large_index,))]
+    before = stored()
+    assert build_ann_index(large_index, DIM, CHUNKS)
+    after = stored()
+    assert sorted(after) == sorted(before)
+    neighbours = np.mean(np.abs(np.diff(after)) == 1)       # chunks of one document, still side by side
+    assert neighbours < 0.01 < np.mean(np.abs(np.diff(before)) == 1)
+
+
 def test_not_built_below_the_threshold(index_id):  # noqa: F811
     assert not build_ann_index(index_id, DIM, chunks=3)
     assert not _flag(index_id)

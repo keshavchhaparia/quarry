@@ -40,8 +40,15 @@ def build_ann_index(index_id: str, dim: int, chunks: int) -> bool:
                      "((embedding::halfvec({})) halfvec_cosine_ops) WHERE index_id = {}").format(
         sql.Identifier(ann_index_name(index_id)), sql.Identifier(vector_table_name(dim)),
         sql.Literal(dim), sql.Literal(uuid.UUID(str(index_id))))
+    # The graph is built in the order rows are stored. Documents arrive one topic at a time, and then
+    # topics are poorly linked: some questions get stuck in the wrong one and find nothing. Storing
+    # the vectors in random order first links them.
+    shuffle = sql.SQL("WITH taken AS (DELETE FROM {table} WHERE index_id = {index} RETURNING *) "
+                      "INSERT INTO {table} SELECT * FROM taken ORDER BY hashint8(chunk_id)").format(
+        table=sql.Identifier(vector_table_name(dim)), index=sql.Literal(uuid.UUID(str(index_id))))
     try:
         with autocommit() as c:
+            c.execute(shuffle)
             c.execute("SELECT set_config('maintenance_work_mem', %s, false)", (cfg.ann_build_memory,))
             # A parallel build puts that memory in /dev/shm, which is only 64 MB in a default container.
             c.execute("SET max_parallel_maintenance_workers = 0")

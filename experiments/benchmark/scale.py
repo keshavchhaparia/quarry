@@ -73,7 +73,9 @@ def build_combined(_):
     save({"chunks": chunks, "approximate index": built, "seconds": seconds})
 
 
-def ask_combined(_):
+def ask_combined(args):
+    with database() as c:       # the approximate index stays; this only decides whether it is used
+        c.execute("UPDATE indexes SET ann_index = %s WHERE id = %s", (not args.exact, INDEX_ID))
     own, combined, ms = {}, {}, []
     with stack.service() as client:
         for name in public_data.names("all"):
@@ -89,12 +91,12 @@ def ask_combined(_):
                     scores[name].append(score(ranked, q["gold"], q.get("exclude") or ())["ndcg@10"])
             ms += [ask(client, {"index_id": INDEX_ID, "query": q["text"]})["timings_ms"] for q in questions]
     loss = mean_interval([np.subtract(combined[n], own[n]) for n in own])
-    save({"questions": sum(map(len, own.values())),
+    save({"exact search" if args.exact else "approximate search": {"questions": sum(map(len, own.values())),
           "ndcg@10, each set alone": round(float(np.mean([np.mean(v) for v in own.values()])), 4),
           "ndcg@10, all in one index": round(float(np.mean([np.mean(v) for v in combined.values()])), 4),
           "change": [round(x, 4) for x in loss],
           "change per set": {n: round(float(np.mean(np.subtract(combined[n], own[n]))), 3) for n in own},
-          "timings_ms": {stage: percentiles([m[stage] for m in ms]) for stage in ms[0]}})
+          "timings_ms": {stage: percentiles([m[stage] for m in ms]) for stage in ms[0]}}})
 
 
 def delete(_):
@@ -107,6 +109,7 @@ def delete(_):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=("build", "ask", "delete"))
+    parser.add_argument("--exact", action="store_true", help="ask without the approximate index")
     args = parser.parse_args()
     {"build": build_combined, "ask": ask_combined, "delete": delete}[args.command](args)
 

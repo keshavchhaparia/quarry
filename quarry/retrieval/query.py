@@ -19,6 +19,9 @@ error code or a product name that matches in full counts as much as the best den
 earlier method, Reciprocal Rank Fusion, saw only positions, so a poor keyword match in first
 place counted as much as a perfect one. Measurements are in experiments/README.md.
 
+A third, smaller part goes to candidates in which neighbouring words of the question stand together
+("net income"). It is worth half of what the keywords are, and grows and shrinks with them.
+
 `hybrid_weight` sets how much keywords count. At the default, 0.25, a chunk with every keyword at
 its best counts as much as the best dense hit. 0 turns keywords off.
 """

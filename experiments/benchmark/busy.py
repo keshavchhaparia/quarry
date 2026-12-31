@@ -7,6 +7,8 @@ from __future__ import annotations
 import argparse
 import time
 
+import psycopg
+
 import public_data
 import stack
 from bench import INDEX, as_markdown, build, upload
@@ -40,7 +42,8 @@ def main():
         status = client.get(f"/v1/indexes/{index['id']}").json()["status"]
         print({"alone": alone, "while documents are parsed": parsing, "while an index is built": embedding,
                "still building at the end": status == "building"})
-        client.delete(f"/v1/collections/{kb}")
+    with psycopg.connect(stack.DATABASE_URL, autocommit=True) as c:         # the API has no delete
+        c.execute("DELETE FROM quarry.collections WHERE id = %s", (kb,))
 
 
 if __name__ == "__main__":
