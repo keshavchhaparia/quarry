@@ -240,3 +240,25 @@ Written before any of these sets was scored:
 - **Languages** (`--sets language`): German, French and Japanese. A way to pick the embedding model by language may be
   chosen on the Spanish and Hindi sets, which have been seen. It becomes the default only if these four sets gain on average, none
   loses more than 0.02, and all the English sets stay exactly as they are.
+
+Results, through the service:
+
+- **The three fresh sets** all improved. nDCG@10, original code to current: watsonxdocs 0.763 to 0.856, medicalqa 0.618 to
+  0.650, lobbying 0.897 to 0.933. Average 0.759 to 0.813, +0.053 (+0.034 to +0.073). Recall@5 went from 0.860 to 0.901.
+  Files `18-fresh-original` and `18-fresh`.
+- **PDFs:** 142 of the 150 papers; eight were too large to download. All 142 were parsed and none failed, at 6.8 s a paper. The
+  right paper is in the top five for 755 of 756 questions and first for 98%. Finding the passage is harder. The labels name a
+  section, not a chunk, so this was scored by the words of the answer, rare words counting more: the first five chunks hold
+  0.59 of them on the open half, and the best five chunks of the paper would hold 0.96. Answers are paraphrases, so 1 is not reachable
+  and this is only good for comparing. Ten changes to the ranking were tried on the open half (row handicap, table boost, keyword weight, variety,
+  fewer pieces of one table). The best gained 0.009, on one set, so nothing was changed and the closed half had no fix to confirm.
+  File `19-papers`.
+- **Languages:** if fewer than 10% of the words are English function words, the index gets `granite-multilingual`. The cutoff was set
+  from the texts alone, before any score: English sets have 19% or more, code and product lists included, the others 4% or less.
+  The texts of the four language sets were counted too, so they are unseen for the scores but not for the cutoff. nDCG@10: GermanQuAD 0.901 to 0.963, xPQA German 0.573 to 0.713, French 0.572 to
+  0.671, Japanese 0.511 to 0.680. Average +0.118, none lost, and all 18 English sets keep `granite-small`, so the rule is met.
+  Spanish went from 0.915 to 0.967 and Hindi from 0.594 to 0.946. Files `20-language-english` and `20-language`.
+- **The limit at 12 clients** is the embedding model. Alone it encodes about 210 questions a second on this laptop's CPU, and batches
+  of more than 8 do not raise that. The falling throughput at 64 clients, reported earlier, came mostly from our own load test, whose clients
+  shared one Python process. Spread over four, the service holds its rate: 112 a second with 12 clients and 105 with 64. These
+  runs were in Low Power Mode, so use them to compare and not as speeds. Giving the encoder a thread of its own did not help and was taken out.

@@ -8,8 +8,8 @@ same number of live calls. Times are what the client sees, on this machine, over
 from __future__ import annotations
 
 import argparse
-import threading
 import time
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 
 import httpx
 
@@ -19,25 +19,35 @@ from bench import INDEX, build, upload
 from scoring import percentiles
 
 SECONDS = 8
+PROCESSES = 4           # clients in a single Python process slow each other down, and that looks like the service
+
+
+def _ask_until_done(url, body, texts, starts, first, clients):
+    """One client. It asks every `clients`-th question, so that no two ask the same one at once."""
+    ms, n = [], first
+    with httpx.Client(base_url=url, timeout=60, headers={"Authorization": f"Bearer {stack.TOKEN}"}) as client:
+        time.sleep(max(0, starts - time.time()))
+        while time.time() < starts + SECONDS:
+            t0 = time.perf_counter()
+            client.post("/v1/retrieve", json={**body, "query": texts[n % len(texts)]}).raise_for_status()
+            ms.append((time.perf_counter() - t0) * 1000)
+            n += clients
+    return ms
+
+
+def _clients(url, body, texts, starts, mine, clients):
+    with ThreadPoolExecutor(len(mine)) as threads:
+        runs = [threads.submit(_ask_until_done, url, body, texts, starts, n, clients) for n in mine]
+        return [ms for run in runs for ms in run.result()]
 
 
 def burst(url, body, texts, clients):
     """(milliseconds per request, requests per second) with this many clients."""
-    ms, stop = [], time.perf_counter() + SECONDS
-
-    def ask_until_done(n):
-        with httpx.Client(base_url=url, timeout=60, headers={"Authorization": f"Bearer {stack.TOKEN}"}) as client:
-            while time.perf_counter() < stop:
-                t0 = time.perf_counter()
-                client.post("/v1/retrieve", json={**body, "query": texts[n % len(texts)]}).raise_for_status()
-                ms.append((time.perf_counter() - t0) * 1000)
-                n += clients
-
-    threads = [threading.Thread(target=ask_until_done, args=(n,)) for n in range(clients)]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join()
+    shares = [list(range(clients))[p::PROCESSES] for p in range(min(PROCESSES, clients))]
+    starts = time.time() + 2                                  # time for the processes to be ready
+    with ProcessPoolExecutor(len(shares)) as processes:
+        runs = [processes.submit(_clients, url, body, texts, starts, share, clients) for share in shares]
+        ms = [one for run in runs for one in run.result()]
     return ms, len(ms) / SECONDS
 
 

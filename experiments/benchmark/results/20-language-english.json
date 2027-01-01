@@ -1,0 +1,88 @@
+{
+ "label": "20-language-english",
+ "index": {
+  "chunker": {
+   "name": "recursive",
+   "params": {
+    "max_tokens": 200
+   }
+  },
+  "embedder": {
+   "name": "granite-small"
+  }
+ },
+ "request": {},
+ "questions_as": "as asked",
+ "machine": {
+  "cpu": "Apple M5",
+  "cores": 10,
+  "torch_threads": 2
+ },
+ "sets": {
+  "xquad-es": {
+   "kind": "Spanish",
+   "chunks": 273,
+   "questions": 595,
+   "ndcg@10": 0.9155,
+   "recall@5": 0.9681,
+   "recall@10": 0.9849
+  },
+  "xquad-hi": {
+   "kind": "Hindi",
+   "chunks": 243,
+   "questions": 595,
+   "ndcg@10": 0.5938,
+   "recall@5": 0.7311,
+   "recall@10": 0.8824
+  },
+  "germanquad": {
+   "kind": "German",
+   "chunks": 909,
+   "questions": 735,
+   "ndcg@10": 0.9009,
+   "recall@5": 0.9565,
+   "recall@10": 0.9755
+  },
+  "xpqa-de": {
+   "kind": "German",
+   "chunks": 1248,
+   "questions": 766,
+   "ndcg@10": 0.5727,
+   "recall@5": 0.5946,
+   "recall@10": 0.659
+  },
+  "xpqa-fr": {
+   "kind": "French",
+   "chunks": 1548,
+   "questions": 749,
+   "ndcg@10": 0.572,
+   "recall@5": 0.5809,
+   "recall@10": 0.6501
+  },
+  "xpqa-ja": {
+   "kind": "Japanese",
+   "chunks": 1601,
+   "questions": 825,
+   "ndcg@10": 0.5106,
+   "recall@5": 0.5158,
+   "recall@10": 0.5729
+  }
+ },
+ "average": {
+  "ndcg@10": [
+   0.6776,
+   0.6674,
+   0.6881
+  ],
+  "recall@5": [
+   0.7245,
+   0.7133,
+   0.7359
+  ],
+  "recall@10": [
+   0.7875,
+   0.7772,
+   0.7977
+  ]
+ }
+}
