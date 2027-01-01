@@ -526,7 +526,7 @@ All configuration is environment-driven. See [`.env.example`](.env.example) for 
 | Variable | Default | Description |
 |---|---|---|
 | `QUARRY_DEFAULT_EMBEDDER` | `granite-small` | Embedder for new indexes that name none. An existing index keeps the one it was built with. |
-| `QUARRY_MULTILINGUAL_EMBEDDER` | `granite-multilingual` | Used instead when the index names no embedder, the default reads only English, and the documents are not in English. Empty turns this off. |
+| `QUARRY_MULTILINGUAL_EMBEDDER` | `granite-multilingual` | Used instead when the index names no embedder, the default reads only English, and the documents are not in English. Empty turns this off. The API loads it at the first question that needs it, about a second once, and at start if an active index uses it. |
 | `QUARRY_EMBED_BATCH_WINDOW_MS` | `0` | Extra wait before each batch of questions. Questions that arrive during an encode already share the next batch, so a wait only slows a quiet service. |
 | `QUARRY_EMBED_MAX_BATCH` | `32` | Max batch size for micro-batching. |
 | `QUARRY_EMBED_DEVICE` | `cpu` | Where local embedders run: `cpu`, `cuda` or `mps`. |
