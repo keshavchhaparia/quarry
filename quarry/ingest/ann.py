@@ -1,8 +1,9 @@
 """An approximate (HNSW) vector index for one large Quarry index, built automatically.
 
-An exact scan compares the question with every chunk, so its cost grows with the index. Below
-`ann_min_chunks` that is fast and exact, and nothing is built here. Above it, the index gets its own
-partial HNSW index holding only its own rows, so other indexes in the table never dilute the search.
+An exact scan compares the question with every vector (each chunk's, and one per table row), so its
+cost grows with the index. Below `ann_min_chunks` vectors that is fast and exact, and nothing is built
+here. Above it, the index gets its own partial HNSW index holding only its own vectors, so other
+indexes in the table never dilute the search.
 It stores half-precision vectors: half the size, and the same results in our tests.
 `indexes.ann_index` records that it exists, and retrieval/query.py decides when to use it.
 """
@@ -31,10 +32,10 @@ def drop_ann_index(index_id: str) -> None:
             sql.Identifier(ann_index_name(index_id))))
 
 
-def build_ann_index(index_id: str, dim: int, chunks: int) -> bool:
+def build_ann_index(index_id: str, dim: int, vectors: int) -> bool:
     """Build it if the index is large enough. A failure is logged, not raised: search stays exact."""
     cfg = settings()
-    if chunks < cfg.ann_min_chunks:
+    if vectors < cfg.ann_min_chunks:
         return False
     create = sql.SQL("CREATE INDEX CONCURRENTLY {} ON {} USING hnsw "
                      "((embedding::halfvec({})) halfvec_cosine_ops) WHERE index_id = {}").format(
@@ -44,7 +45,7 @@ def build_ann_index(index_id: str, dim: int, chunks: int) -> bool:
     # topics are poorly linked: some questions get stuck in the wrong one and find nothing. Storing
     # the vectors in random order first links them.
     shuffle = sql.SQL("WITH taken AS (DELETE FROM {table} WHERE index_id = {index} RETURNING *) "
-                      "INSERT INTO {table} SELECT * FROM taken ORDER BY hashint8(chunk_id)").format(
+                      "INSERT INTO {table} SELECT * FROM taken ORDER BY hashint8(chunk_id), part").format(
         table=sql.Identifier(vector_table_name(dim)), index=sql.Literal(uuid.UUID(str(index_id))))
     try:
         with autocommit() as c:

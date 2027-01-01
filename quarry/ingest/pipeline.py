@@ -16,6 +16,7 @@ from ..adapters.base import CHUNKERS, EMBEDDERS, PARSERS, ParsedDoc, RawChunk
 from .ann import build_ann_index, drop_ann_index
 from .enrich import apply_contextual, apply_parent_child
 from .figures import attach
+from .table_rows import row_texts
 from ..config import settings
 from ..db import conn
 from ..models import vector_table_name
@@ -32,7 +33,7 @@ log = logging.getLogger("quarry.pipeline")
 # degenerate index; heading-awareness was added to the recursive chunker and two
 # consecutive rebuilds still produced 0 headings. In each case the config was byte
 # identical, so the build was treated as already done.
-PIPELINE_VERSION = 7
+PIPELINE_VERSION = 8
 
 
 def config_hash(config: dict) -> str:
@@ -218,7 +219,7 @@ def build_index(index_id: str) -> dict:
             raise ValueError(
                 f"embedder '{embedder_name}' has dim {embedder.dim}, index expects {dim}")
 
-        total_chunks = 0
+        total_chunks = total_vectors = 0
         # Clear any partial build so a retry is clean.
         drop_ann_index(index_id)
         with conn() as c, c.cursor() as cur:
@@ -251,6 +252,11 @@ def build_index(index_id: str) -> dict:
             embed_idx = [i for i, rc in enumerate(raw_chunks) if not rc.is_parent]
             include_heading = enrich_cfg.get("heading_prefix", True)
             texts = [embedding_text(raw_chunks[i], contexts[i], include_heading) for i in embed_idx]
+            owners = [(i, 0) for i in embed_idx]            # (chunk, part): 0 is the chunk itself
+            for i in embed_idx:
+                rows = row_texts(raw_chunks[i].content)     # 1, 2, ... are its table rows
+                texts += rows
+                owners += [(i, part) for part in range(1, len(rows) + 1)]
 
             batch = settings().ingest_embed_batch
             vectors = []
@@ -275,21 +281,22 @@ def build_index(index_id: str) -> dict:
                                     (ids[rc.parent_ordinal], cid))
 
                 # vectors only for the chunks we embedded (children, or everything when
-                # parent-child is off)
+                # parent-child is off), and for the table rows in them
                 with cur.copy(
-                    f"COPY {vtable} (chunk_id, index_id, embedding) FROM STDIN"
+                    f"COPY {vtable} (chunk_id, index_id, part, embedding) FROM STDIN"
                 ) as cp:
-                    for pos, vec in zip(embed_idx, vectors):
-                        cp.write_row((ids[pos], index_id,
+                    for (pos, part), vec in zip(owners, vectors):
+                        cp.write_row((ids[pos], index_id, part,
                                       "[" + ",".join(f"{x:.6f}" for x in vec) + "]"))
                 c.commit()
             total_chunks += len(ids)
+            total_vectors += len(vectors)
 
         with conn() as c, c.cursor() as cur:
             build_keyword_postings(cur, index_id)
             build_index_words(cur, index_id)
             c.commit()
-        build_ann_index(index_id, dim, total_chunks)
+        build_ann_index(index_id, dim, total_vectors)
 
         elapsed = time.perf_counter() - t0
         with conn() as c, c.cursor() as cur:

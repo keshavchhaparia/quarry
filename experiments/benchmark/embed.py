@@ -43,8 +43,10 @@ def main():
     from quarry.adapters.base import EMBEDDERS
     embedder = EMBEDDERS.create(args.embedder)
     cache = VectorCache(public_data.CACHE / "vectors", args.embedder)
+    from quarry.ingest.table_rows import row_texts
     for name in public_data.names(args.sets):
-        texts = list(dict.fromkeys(text for text, _ in chunks_of(public_data.load(name)[0], args.max_tokens)))
+        chunks = [text for text, _ in chunks_of(public_data.load(name)[0], args.max_tokens)]
+        texts = list(dict.fromkeys(chunks + [row for text in chunks for row in row_texts(text)]))
         missing = [t for t, v in zip(texts, cache.get(texts)) if v is None]
         missing.sort(key=len)                     # similar lengths together: little padding
         to_embed, t0 = len(missing), time.time()
@@ -52,7 +54,7 @@ def main():
             size = LONG_BATCH if len(missing[min(SAVE_EVERY, len(missing)) - 1]) > LONG_TEXT else SAVE_EVERY
             part, missing = missing[:size], missing[size:]
             cache.put(part, embedder.encode(part))
-        print(f"{args.embedder} {name}: {len(texts)} chunks, {to_embed} embedded in {time.time() - t0:.0f}s", flush=True)
+        print(f"{args.embedder} {name}: {len(texts)} texts, {to_embed} embedded in {time.time() - t0:.0f}s", flush=True)
 
 
 if __name__ == "__main__":

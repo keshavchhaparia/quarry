@@ -76,7 +76,7 @@ def test_vectors_are_shuffled_and_none_is_lost(large_index):
 
 
 def test_not_built_below_the_threshold(index_id):  # noqa: F811
-    assert not build_ann_index(index_id, DIM, chunks=3)
+    assert not build_ann_index(index_id, DIM, vectors=3)
     assert not _flag(index_id)
 
 
@@ -84,5 +84,5 @@ def test_a_failed_build_leaves_exact_search(index_id, monkeypatch):  # noqa: F81
     monkeypatch.setenv("QUARRY_ANN_MIN_CHUNKS", "1")
     monkeypatch.setenv("QUARRY_ANN_BUILD_MEMORY", "nonsense")
     settings.cache_clear()
-    assert not build_ann_index(index_id, DIM, chunks=3)
+    assert not build_ann_index(index_id, DIM, vectors=3)
     assert not _flag(index_id)

@@ -122,3 +122,21 @@ of them are in `ideas.py`, with every score in `results/ideas-tune.json`.
   strength were then chosen on tuning sets only. The held-out average was 0.725 with the first version
   and is 0.720 with the one kept.
 - **Held-out sets have now been scored five times.** The next round needs new ones.
+
+## Fifth round (2027-01-01): a vector per table row
+
+- **Tables are now indexed as Markdown.** The two table sets store them as JSON lists, which no Quarry parser
+  produces. "Before" was measured again on Markdown, so the two changes are not mixed up: TAT-QA 0.437 and
+  FinQA 0.461, both through the service.
+- **Result through the service:** TAT-QA 0.492 (+0.056, 95% interval +0.044 to +0.068), FinQA 0.484 (+0.023, +0.015 to +0.032).
+- **Nothing else moved by more than 0.001.** Ten of the other twelve sets give exactly the same ranking. The
+  finance forum changed on 2 of 648 questions and products on 48 of 479 (+0.0006), both on the approximate index.
+  Averages: tuning 0.670, held-out 0.727. Before table rows, on the same Markdown tables: 0.663 and 0.723.
+- **FinQA was not held out this time.** Variants of the row text were scored on both table sets side by side.
+  The choice follows TAT-QA, and FinQA agreed, but it is not independent evidence. No new table set was used.
+- **What was compared:** the whole table without amounts, the table in a tidier form, and ten ways to write a
+  row. The row's name and the headings alone won. Adding the text around the table cost most of the gain.
+- **Two corrections came from other data, not from this benchmark.** On a real manual, the table of contents was
+  a table whose rows beat the sections they name; such tables are now skipped. On four small synthetic
+  knowledge bases rows pushed some prose down, so a row now has 0.02 taken off its cosine.
+- **Held-out sets have now been scored six times.**

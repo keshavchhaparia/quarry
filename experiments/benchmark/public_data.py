@@ -63,6 +63,23 @@ def load_beir(folder):
     return docs, questions
 
 
+def tables_as_markdown(text):
+    """RAGBench writes a table as a JSON list of rows. Quarry's parsers write Markdown, so that is what
+    it should be tested on."""
+    start = text.find("[[")
+    try:
+        rows, length = json.JSONDecoder().raw_decode(text[start:]) if start >= 0 else ([], 0)
+    except json.JSONDecodeError:
+        return text
+    if not rows or not all(isinstance(r, list) for r in rows):
+        return text
+    width = max(len(r) for r in rows)
+    lines = ["| " + " | ".join(" ".join(str(c).replace("|", "\\|").split()) for c in r + [""] * (width - len(r))) + " |"
+             for r in rows]
+    table = "\n".join([lines[0], "|" + "---|" * width, *lines[1:]])
+    return "\n\n".join(filter(None, (text[:start].strip(), table, text[start + length:].strip())))
+
+
 def load_ragbench(folder):
     """Every distinct context passage is a document. Gold is the passages holding a sentence the
     dataset's annotator (an LLM) marked relevant; a key like "2e" means passage 2, sentence e."""
@@ -70,7 +87,7 @@ def load_ragbench(folder):
     for split in ("train", "validation", "test"):
         for r in read_jsonl(folder / f"{split}.jsonl"):
             for text in r["documents"]:
-                docs.setdefault(text_id(text), {"id": text_id(text), "title": "", "text": text})
+                docs.setdefault(text_id(text), {"id": text_id(text), "title": "", "text": tables_as_markdown(text)})
             keys = [re.match(r"\d+", k) for k in r["all_relevant_sentence_keys"] or []]
             positions = {int(m.group()) for m in keys if m}
             gold = {text_id(r["documents"][p]): 1 for p in sorted(positions) if p < len(r["documents"])}

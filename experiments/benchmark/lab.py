@@ -25,6 +25,9 @@ from embedders import queries
 from scoring import mean_interval, score
 from vector_cache import VectorCache
 
+from quarry.ingest.table_rows import row_texts
+from quarry.retrieval.query import ROW_HANDICAP
+
 FOLDER = public_data.CACHE / "lab"
 CANDIDATES, KEYWORD_WEIGHT = 30, 1.0      # per arm; 1.0 is what hybrid_weight 0.25 means
 K1, B, MAX_POSTINGS = 1.5, 0.75, 2000     # quarry/config.py
@@ -100,8 +103,8 @@ class Dataset:
     sources = property(lambda self: self.raw[1])
     questions = property(lambda self: self.raw[2])
 
-    def vectors(self, embedder):
-        found = VectorCache(public_data.CACHE / "vectors", embedder).get(self.texts)
+    def vectors(self, embedder, texts=None):
+        found = VectorCache(public_data.CACHE / "vectors", embedder).get(self.texts if texts is None else texts)
         if any(v is None for v in found):
             raise LookupError(f"{embedder} has no vectors for {self.name}")
         return np.stack(found)
@@ -116,8 +119,15 @@ class Dataset:
 
     @cached_property
     def dense(self):
-        """Cosine of every question with every chunk."""
-        return self.question_vectors @ self.matrix.T
+        """Cosine of every question with every chunk, or with a row of its table if that is nearer."""
+        cosines = self.question_vectors @ self.matrix.T
+        owners, rows = zip(*[(n, row) for n, text in enumerate(self.texts) for row in row_texts(text)] or [((), ())])
+        if rows:
+            owners = np.array(owners)
+            first = np.flatnonzero(np.r_[True, owners[1:] != owners[:-1]])
+            nearest = np.maximum.reduceat(self.question_vectors @ self.vectors(self.embedder, rows).T, first, axis=1) - ROW_HANDICAP
+            cosines[:, owners[first]] = np.maximum(cosines[:, owners[first]], nearest)
+        return cosines
 
     @cached_property
     def _words(self):

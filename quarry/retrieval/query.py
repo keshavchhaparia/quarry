@@ -19,6 +19,9 @@ error code or a product name that matches in full counts as much as the best den
 earlier method, Reciprocal Rank Fusion, saw only positions, so a poor keyword match in first
 place counted as much as a perfect one. Measurements are in experiments/README.md.
 
+A chunk with a table has a vector per row as well as its own, and its dense score is that of the
+nearest one (ingest/table_rows.py).
+
 A third, smaller part goes to candidates in which neighbouring words of the question stand together
 ("net income"). It is worth half of what the keywords are, and grows and shrinks with them.
 
@@ -60,6 +63,13 @@ PAIR_SHARE = 0.5
 # 1 + TABLE_BOOST x (share of numbers - TABLE_FROM) times as much; prose stays below TABLE_FROM.
 TABLE_BOOST = 12.0
 TABLE_FROM = 0.15
+# Nearest vectors read for each candidate chunk wanted, since several can be rows of one table. 3 already
+# gave every benchmark question the same result as reading them all; 5 leaves room for longer tables.
+VECTORS_PER_CHUNK = 5
+# Taken off the cosine of a table row. A row is a few words long, and short texts score a little higher
+# than whole chunks do, so without this tables crowd out prose. 0.02 kept nearly all that rows gain on
+# tables and halved what they cost elsewhere.
+ROW_HANDICAP = 0.02
 
 
 def clamp_k(requested, configured=None):
@@ -125,7 +135,8 @@ class Hit:
     keyword_rank: int | None
     meta: dict
     # Dense cosine similarity of the matched chunk (the child, even when the parent's
-    # text is returned). `score` is relative to the other candidates of the same question, so
+    # text is returned). If a table row was the nearest match it is that row's, less ROW_HANDICAP.
+    # `score` is relative to the other candidates of the same question, so
     # the top hit scores high even for noise; this is the field to threshold on.
     # None for keyword-only hits, which never entered the dense candidate set.
     similarity: float | None = None
@@ -151,10 +162,17 @@ WITH vec AS (
     -- Distance computed once, in the subquery, and reused for rank and similarity.
     SELECT id, 1 - dist AS sim, row_number() OVER (ORDER BY dist, id) AS rank
     FROM (
-        SELECT v.chunk_id AS id, {distance} AS dist
-        FROM {vtable} v {vec_filter_join}
-        WHERE v.index_id = %(index_id)s {meta_filter}
-        ORDER BY dist
+        -- A chunk with a table has a vector per row as well (ingest/table_rows.py). Its nearest counts.
+        SELECT id, min(dist + CASE WHEN part > 0 THEN %(row_handicap)s ELSE 0 END) AS dist
+        FROM (
+            SELECT v.chunk_id AS id, v.part, {distance} AS dist
+            FROM {vtable} v {vec_filter_join}
+            WHERE v.index_id = %(index_id)s {meta_filter}
+            ORDER BY dist
+            LIMIT %(cand)s * %(vectors_per_chunk)s
+        ) vectors
+        GROUP BY id
+        ORDER BY dist, id
         LIMIT %(cand)s
     ) nearest
 ),
@@ -291,6 +309,8 @@ def retrieve(
         "qtext": query_text,
         "k": k,
         "cand": candidates,
+        "vectors_per_chunk": VECTORS_PER_CHUNK,
+        "row_handicap": ROW_HANDICAP,
         "kw_weight": float(hybrid_weight) * KEYWORD_SCALE,
         "pair_weight": float(hybrid_weight) * KEYWORD_SCALE * PAIR_SHARE,
         "table_boost": TABLE_BOOST,
@@ -318,7 +338,7 @@ def retrieve(
             "SELECT c.id AS chunk_id, v2.embedding AS emb,")
         sql_over = sql_over.replace(
             "JOIN chunks c ON c.id = f.id",
-            f"JOIN chunks c ON c.id = f.id JOIN {vector_table_name(embedding_dim)} v2 ON v2.chunk_id = c.id")
+            f"JOIN chunks c ON c.id = f.id JOIN {vector_table_name(embedding_dim)} v2 ON v2.chunk_id = c.id AND v2.part = 0")
         with conn() as c, c.cursor() as cur:
             cur.execute(sql_over, params_over)
             cand = cur.fetchall()
@@ -360,6 +380,8 @@ def explain(index_id: str, embedding_dim: int, query_text: str,
     params = {
         "index_id": index_id, "qvec": _vec_literal(query_vector), "qtext": query_text,
         "k": kw.get("k", 4), "cand": kw.get("candidates", 30),
+        "vectors_per_chunk": VECTORS_PER_CHUNK,
+        "row_handicap": ROW_HANDICAP,
         "kw_weight": kw.get("hybrid_weight", DEFAULT_HYBRID_WEIGHT) * KEYWORD_SCALE,
         "pair_weight": kw.get("hybrid_weight", DEFAULT_HYBRID_WEIGHT) * KEYWORD_SCALE * PAIR_SHARE,
         "table_boost": TABLE_BOOST,

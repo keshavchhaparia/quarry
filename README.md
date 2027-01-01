@@ -60,7 +60,8 @@ That split buys three things that are otherwise impossible:
 3. Embed the query (micro-batched pool), and correct words no document has
 4. One SQL statement:
      a. filter to this index's chunks             a btree lookup
-     b. dense arm:   rank by cosine similarity, top 30 (exact; approximate above 50,000 chunks)
+     b. dense arm:   rank by cosine similarity, top 30 (exact; approximate above 50,000 vectors).
+                     A chunk with a table also has a vector per row, and its nearest one counts
      c. keyword arm: rank by BM25, scored when the index was built, top 30
      d. put both arms on a 0 to 1 scale and add them
      e. raise candidates that hold the question's neighbouring words together
@@ -83,6 +84,12 @@ candidate also gains when two neighbouring words of the question stand together 
 rare they are. This reads only the candidates, so nothing more is stored and no index is rebuilt. Pairs
 count for more in chunks that are over 15% numbers: tables of one kind share their words, and a row's
 whole name ("deferred tax assets") is what tells them apart.
+
+**Table rows.** One vector for a whole table says what it is about, not which rows it has. So each row also
+gets a vector, made from its name and the column headings, without the amounts or the text around the table.
+A chunk is ranked by whichever of its vectors is nearest to the question. It works for Markdown tables and for
+the way Docling writes them, and tables of contents are skipped. There is nothing to set. An index built by an
+older version gets row vectors when it is rebuilt.
 
 **Spelling.** A word that no document has cannot match a keyword. If the documents use exactly one slip
 away from it (a letter missing, added, changed or swapped), the question is searched with that word, and
@@ -123,9 +130,10 @@ scores. The scripts are in `eval/` and `scripts/compare-indexes.py`; the ablatio
 
 How good is the ranking on different kinds of data, and how fast? Fourteen public datasets, about
 285,000 chunks, go through the running service. The defaults were chosen on eight tuning sets. The six
-held-out sets were not used to choose anything. They were scored five times: after the first round of
-changes, after word pairs and spelling correction, after numbers stopped counting towards length, and
-after each of two versions of the table boost. "Before" is the code before the
+held-out sets were not used to choose a setting, with one exception below. They were scored six times: after the first round of
+changes, after word pairs and spelling correction, after numbers stopped counting towards length,
+after each of two versions of the table boost, and with table rows. The exception is FinQA: while table rows
+were being developed it was scored beside TAT-QA, so it is no longer an independent check for tables. "Before" is the code before the
 work of December 2026. Every set was cut with the `recursive` chunker at 200 tokens, not with the
 `docling_hybrid` chunker at 160 that a new index gets by default.
 
@@ -134,27 +142,32 @@ The score is nDCG@10, from 0 to 1. It is higher when the right documents are nea
 | Held-out set | chunks | before | fast | accurate |
 |---|---|---|---|---|
 | Hindi (XQuAD) | 243 | 0.141 | 0.594 | 0.744 |
-| Tables (FinQA) | 14,454 | 0.203 | 0.447 | 0.468 |
+| Tables (FinQA) | 14,566 | 0.203 | 0.484 | 0.468, before table rows |
 | Programming Q&A (StackOverflow) | 28,600 | 0.739 | 0.906 | 0.893 |
 | Products (WANDS) | 89,456 | 0.766 | 0.755 | 0.774 |
 | Long documents (2WikiMQA) | 11,642 | 0.914 | 0.989 | 0.995 |
 | Meeting transcripts (QMSum) | 11,325 | 0.603 | 0.631 | 0.748 |
-| **Average** | | **0.561** | **0.720** | **0.770** |
+| **Average** | | **0.561** | **0.727** | **0.770** |
 
 | Tuning set | chunks | before | fast | before, ms p50 / p95 | fast, ms | accurate on CPU, ms |
 |---|---|---|---|---|---|---|
 | Help center (WixQA) | 16,905 | 0.555 | 0.621 | 194 / 358 | 27 / 37 | 344 / 388 |
-| Finance forum (FiQA) | 72,332 | 0.355 | 0.382 | 530 / 733 | 22 / 29 | 290 / 326 |
+| Finance forum (FiQA) | 72,332 | 0.355 | 0.381 | 530 / 733 | 22 / 29 | 290 / 326 |
 | Scientific claims (SciFact) | 8,163 | 0.726 | 0.771 | 119 / 167 | 20 / 31 | 422 / 500 |
 | Product manual (eManual) | 299 | 0.838 | 0.870 | 33 / 43 | 14 / 16 | 258 / 284 |
 | IT support notes (TechQA) | 12,171 | 0.565 | 0.698 | 386 / 1078 | 36 / 75 | 660 / 694 |
-| Tables (TAT-QA) | 12,940 | 0.250 | 0.430 | 134 / 182 | 25 / 31 | 261 / 495 |
+| Tables (TAT-QA) | 13,235 | 0.250 | 0.492 | 134 / 182 | 20 / 23 | 261 / 495 |
 | Code (CoSQA) | 6,297 | 0.478 | 0.613 | 71 / 83 | 19 / 28 | 196 / 423 |
 | Spanish (XQuAD) | 273 | 0.739 | 0.915 | 45 / 61 | 15 / 25 | 413 / 456 |
-| **Average** | | **0.563** | **0.662** | | | |
+| **Average** | | **0.563** | **0.670** | | | |
 
-- **Fast mode** (the default, no reranker) went from 0.561 to 0.720 on the held-out sets: +0.159, 95% interval +0.150 to
-  +0.168. Products are the only kind that lost, by 0.011, which is within the noise.
+The two table sets store tables as JSON lists. Until table rows were added they were indexed like that, and
+the "before" and "accurate" columns still are. They are now written as Markdown first, which is what Quarry's
+parsers produce. That alone moved TAT-QA from 0.430 to 0.437 and FinQA from 0.447 to 0.461. Table rows did the
+rest, for 4 ms more per question on TAT-QA.
+
+- **Fast mode** (the default, no reranker) went from 0.561 to 0.727 on the held-out sets: +0.165, 95% interval +0.156 to
+  +0.175. Products are the only kind that lost, by 0.011, which is within the noise.
 - **Accurate mode** was measured before word pairs and not since. It then added 0.091 (+0.085 to +0.098)
   on the held-out sets, and 0.038 on 200 questions from each tuning set (0.638 to 0.677). It uses `ettin-reranker-32m-v1`, a model small enough
   for a CPU. On an Apple GPU it takes about 0.15 s.
@@ -176,7 +189,7 @@ The score is nDCG@10, from 0 to 1. It is higher when the right documents are nea
 | Kind of data | What happens | What helps |
 |---|---|---|
 | Languages other than English | The default model is trained on English. Hindi scores 0.594 | Set the index's embedder to `granite-multilingual`: Hindi 0.938 |
-| Tables | Questions often leave out the company or the year, and rows look alike. A fifth of the right tables are not in the first 50 results | Built in: word pairs (0.307 to 0.359 on TAT-QA) and leaving numbers out of a chunk's length (to 0.377), and counting pairs for more in tables (to 0.430). The `qwen3-0.6b` embedder, offline: a right table in the top five for 62% of questions, not 58%, but it is slow on a CPU. Accurate mode, before these: 0.257 to 0.411 |
+| Tables | Questions often leave out the company or the year, and rows look alike. The right table is in the top five for 65% of TAT-QA questions, offline. In 28 of 50 misses read by hand, another company's table there answered the question as worded | Name the company, product or report in the question, or filter by it. Built in: word pairs (0.307 to 0.359 on TAT-QA), leaving numbers out of a chunk's length (to 0.377), counting pairs for more in tables (to 0.430), and a vector per row (to 0.492). The `qwen3-0.6b` embedder, offline: top five for 68%, but it is slow on a CPU |
 | Forum questions | The question and the answer use different words. A fifth of the right answers are not in the first 50 | Accurate mode, a little |
 | Long meeting transcripts | A question is about a whole meeting, and the index holds 200-token pieces of it | Accurate mode: 0.612 to 0.748, before word pairs |
 | Short product searches | Keywords add little, and the new embedder is slightly worse than gte-base | Accurate mode: 0.750 to 0.774, before word pairs |
@@ -494,7 +507,7 @@ All configuration is environment-driven. See [`.env.example`](.env.example) for 
 | `QUARRY_FIGURE_MAX_TEXT` | `1000` | Characters of printed labels kept per image. |
 | `QUARRY_KEYWORD_B` | `0.75` | BM25: how much long chunks are marked down. Numbers do not count towards length, or every table would look long. Applied when an index is built. |
 | `QUARRY_KEYWORD_MAX_POSTINGS` | `2000` | Chunks kept per word, best first. Bounds the cost of a common word at any index size. |
-| `QUARRY_ANN_MIN_CHUNKS` | `50000` | An index with at least this many chunks gets an approximate (HNSW) vector index when it is built. Smaller ones are searched exactly. |
+| `QUARRY_ANN_MIN_CHUNKS` | `50000` | An index with at least this many vectors (one per chunk, and one per table row) gets an approximate (HNSW) vector index when it is built. Smaller ones are searched exactly. |
 | `QUARRY_SPELLING_MIN_LENGTH` | `5` | Shorter words are never corrected. |
 | `QUARRY_SPELLING_MIN_SEEN` | `5` | A correction must appear at least this often in the index. |
 | `QUARRY_ANN_EF_SEARCH` | `400` | How widely a question searches the approximate index. Higher is closer to exact, and slower. |
@@ -623,11 +636,13 @@ These are fail-safe guards learned from production incidents.
   default of 0.25.
 - **Questions for `qwen3-0.6b` now carry the instruction the model expects.** Rankings improve and stored
   vectors stay valid, but `similarity` values change, so check any threshold on such an index.
-- **To get images and the better table ranking, build a new index.** Images also need the file uploaded
+- **`similarity` can be higher for chunks with a table** once an index has table rows: it is then the nearest
+  row's cosine, less 0.02.
+- **To get images and table rows, build a new index.** Images also need the file uploaded
   again: an unchanged file is parsed again if an older version parsed it.
 - **The reranker stays off.** Upgrading does not turn it on.
-- **Going back:** the migrations only add to the schema, and the older code does not use what they
-  add. It cannot search an index built with `granite-small`, so keep the old index until you are sure.
+- **Going back:** the older code runs on the new schema. But it returns a chunk more than once from an
+  index that has table rows, so go back to an index built before the upgrade as well. It cannot search an index built with `granite-small`, so keep the old index until you are sure.
 
 ## Decisions carried in from measurement
 
