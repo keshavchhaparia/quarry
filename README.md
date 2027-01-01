@@ -659,7 +659,7 @@ These are fail-safe guards learned from production incidents.
   an approximate index keeps it as it is; rebuild it to gain from this.
 - **Existing indexes keep their embedder.** Only new ones use `granite-small`. The API loads the
   default embedder and those of all active indexes, so it can hold two models in memory for a while.
-  `scripts/configure-railway.sh` still sets `gte-base` as the default; change that line to switch.
+  On Railway, run `scripts/configure-railway.sh` again: it sets the new default, and an old value stored there would win.
 - **Set similarity thresholds again after rebuilding an index with another embedder.** Cosine values
   differ between models.
 - **`score` has a new scale.** Use `similarity` for thresholds.

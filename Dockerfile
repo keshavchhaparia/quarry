@@ -25,13 +25,25 @@ ENV OMP_NUM_THREADS=8 \
     PIP_NO_CACHE_DIR=1 \
     HF_HOME=/models
 
+# The CPU build of torch first. The default one brings gigabytes of CUDA libraries, which a host without
+# a GPU never uses. For a GPU host, build with --build-arg TORCH_INDEX=https://pypi.org/simple
+ARG TORCH_INDEX="https://download.pytorch.org/whl/cpu"
+RUN pip install --no-cache-dir torch torchvision --index-url ${TORCH_INDEX}
+
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Bake the default embedder, and the previous default that older indexes use, into the image. Without this, the first query after every
-# deploy pays a 4-8 second model download — measured, and it lands on a real caller.
+# Bake the default embedder, and the previous default that older indexes use, into the image. Without
+# this, the first query after every deploy pays a 4-8 second model download — measured, and it lands
+# on a real caller.
 ARG PRELOAD_EMBEDDERS="ibm-granite/granite-embedding-small-english-r2 thenlper/gte-base"
 RUN python -c "from sentence_transformers import SentenceTransformer as S; [S(m) for m in '${PRELOAD_EMBEDDERS}'.split()]"
+
+# The models that read and chunk PDFs, for the same reason: the first PDF after a deploy took 98 s, almost
+# all of it this download. Docling's defaults load what Quarry uses: layout, tables, OCR and the tokenizer.
+RUN python -c "from docling.chunking import HybridChunker; from docling.datamodel.base_models import InputFormat; \
+from docling.document_converter import DocumentConverter; \
+HybridChunker(); DocumentConverter().initialize_pipeline(InputFormat.PDF)"
 
 COPY quarry ./quarry
 COPY migrations ./migrations
