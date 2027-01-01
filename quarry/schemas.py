@@ -48,7 +48,9 @@ class IndexConfig(BaseModel):
     chunker: dict = Field(
         default_factory=lambda: {"name": "docling_hybrid", "params": {"max_tokens": 160}})
     enrich: dict = Field(default_factory=lambda: {"parent_child": False, "contextual": False})
-    embedder: dict = Field(default_factory=lambda: {"name": settings().default_embedder})
+    # by_language: documents that are not in English get the multilingual model (ingest/language.py).
+    # A request that names an embedder replaces all of this, so a named model is always the one used.
+    embedder: dict = Field(default_factory=lambda: {"name": settings().default_embedder, "by_language": True})
     # hybrid_weight: how much keywords count (retrieval/query.py). The default held up on every
     # kind of data in experiments/benchmark; 0 turns keywords off.
     retrieval: dict = Field(

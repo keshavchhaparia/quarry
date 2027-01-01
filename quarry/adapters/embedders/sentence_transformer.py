@@ -91,6 +91,7 @@ class _STBase:
     dim: int = 0
     query_prefix: str = ""
     passage_prefix: str = ""
+    english_only: bool = False
 
     def __init__(self) -> None:
         self._model = None
@@ -129,12 +130,14 @@ class _STBase:
 class GteBase(_STBase):
     model_id = "thenlper/gte-base"
     dim = 768
+    english_only = True
 
 
 @EMBEDDERS.register("granite-small")
 class GraniteSmall(_STBase):
     model_id = "ibm-granite/granite-embedding-small-english-r2"      # Apache 2.0
     dim = 384
+    english_only = True
 
 
 @EMBEDDERS.register("granite-multilingual")
@@ -148,6 +151,7 @@ class GraniteMultilingual(_STBase):
 class BgeSmall(_STBase):
     model_id = "BAAI/bge-small-en-v1.5"
     dim = 384
+    english_only = True
     # bge models want this prefix on QUERIES only; passages go in bare.
     query_prefix = "Represent this sentence for searching relevant passages: "
 

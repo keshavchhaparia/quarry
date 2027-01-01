@@ -33,10 +33,10 @@ RUN pip install --no-cache-dir torch torchvision --index-url ${TORCH_INDEX}
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Bake the default embedder, and the previous default that older indexes use, into the image. Without
-# this, the first query after every deploy pays a 4-8 second model download — measured, and it lands
-# on a real caller.
-ARG PRELOAD_EMBEDDERS="ibm-granite/granite-embedding-small-english-r2 thenlper/gte-base"
+# Bake in the default embedder, the one for other languages, and the previous default that older indexes
+# use. Without this, the first query after every deploy pays a 4-8 second model download — measured, and
+# it lands on a real caller.
+ARG PRELOAD_EMBEDDERS="ibm-granite/granite-embedding-small-english-r2 ibm-granite/granite-embedding-97m-multilingual-r2 thenlper/gte-base"
 RUN python -c "from sentence_transformers import SentenceTransformer as S; [S(m) for m in '${PRELOAD_EMBEDDERS}'.split()]"
 
 # The models that read and chunk PDFs, for the same reason: the first PDF after a deploy took 98 s, almost

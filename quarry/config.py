@@ -47,6 +47,9 @@ class Settings(BaseSettings):
 
     # embedding
     default_embedder: str = "granite-small"
+    # Used instead for documents that are not in English, when the default reads only English and the
+    # index names no embedder. Empty turns this off.
+    multilingual_embedder: str = "granite-multilingual"
     # Extra wait before each batch, to gather more questions. 0, because questions that arrive during
     # an encode already form the next batch, and a wait is added to every question on a quiet service.
     embed_batch_window_ms: int = 0

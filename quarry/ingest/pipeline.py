@@ -16,6 +16,7 @@ from ..adapters.base import CHUNKERS, EMBEDDERS, PARSERS, ParsedDoc, RawChunk
 from .ann import build_ann_index, drop_ann_index
 from .enrich import apply_contextual, apply_parent_child
 from .figures import attach
+from .language import choose_embedder, sampled
 from .table_rows import row_texts
 from ..config import settings
 from ..db import conn
@@ -196,9 +197,8 @@ def build_index(index_id: str) -> dict:
     cfg = idx["config"]
     chunker_cfg = cfg.get("chunker", {"name": "docling_hybrid", "params": {}})
     enrich_cfg = cfg.get("enrich", {})
+    embedder_cfg = cfg.get("embedder", {})
     embedder_name = idx["embedder_name"]
-    dim = idx["embedding_dim"]
-    vtable = vector_table_name(dim)
 
     with conn() as c, c.cursor() as cur:
         cur.execute("UPDATE indexes SET status='building', error=NULL WHERE id=%s", (index_id,))
@@ -214,10 +214,18 @@ def build_index(index_id: str) -> dict:
             raise ValueError("no parsed documents in this collection")
 
         chunker = CHUNKERS.create(chunker_cfg["name"])
+        if embedder_cfg.get("by_language"):
+            with conn() as c, c.cursor() as cur:
+                embedder_name = choose_embedder(cur, embedder_cfg["name"], [load_parsed(d).text for d in sampled(docs)])
+                cur.execute("UPDATE indexes SET embedder_name=%s, embedding_dim=%s WHERE id=%s",
+                            (embedder_name, EMBEDDERS.create(embedder_name).dim, index_id))
+                c.commit()
         embedder = EMBEDDERS.create(embedder_name)
-        if embedder.dim != dim:
+        dim = embedder.dim
+        if not embedder_cfg.get("by_language") and dim != idx["embedding_dim"]:
             raise ValueError(
-                f"embedder '{embedder_name}' has dim {embedder.dim}, index expects {dim}")
+                f"embedder '{embedder_name}' has dim {dim}, index expects {idx['embedding_dim']}")
+        vtable = vector_table_name(dim)
 
         total_chunks = total_vectors = 0
         # Clear any partial build so a retry is clean.

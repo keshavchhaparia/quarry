@@ -174,6 +174,9 @@ The score is nDCG@10, from 0 to 1. It is higher when the right documents are nea
 | Spanish (XQuAD) | 273 | 0.739 | 0.915 | 45 / 61 | 15 / 25 | 413 / 456 |
 | **Average** | | **0.563** | **0.670** | | | |
 
+Both language sets were scored with the English model in these tables. New indexes now pick the multilingual one,
+which scores 0.946 on Hindi and 0.967 on Spanish.
+
 The two table sets store tables as JSON lists. Until table rows were added they were indexed like that, and
 the "before" and "accurate" columns still are. They are now written as Markdown first, which is what Quarry's
 parsers produce. That alone moved TAT-QA from 0.430 to 0.437 and FinQA from 0.447 to 0.461. Table rows did the
@@ -201,8 +204,9 @@ reports as TAT-QA and FinQA, and an LLM rewrote the questions.
 - **Times** are the service's own, one question at a time, on an Apple M5 laptop with 4 CPU threads.
   A server's CPU will differ, so measure there before relying on them.
 - **Under load,** with clients that never pause between questions (WixQA, same laptop, fast mode):
-  1 client 30 ms p50, 4 clients 40 ms, 12 clients 86 ms at 115 questions a second. That is the most it
-  answers here: with 64 clients it falls to 48 a second and 437 ms. Before: 216, 721 and 2,251 ms for
+  1 client 30 ms p50, 4 clients 40 ms, 12 clients 86 ms at 115 questions a second. That is about the most
+  it answers here. The limit is the embedding model on the CPU, not the search: more callers need more API copies, with
+  CPU of their own. Before: 216, 721 and 2,251 ms for
   1, 4 and 12 clients, at 6 questions a second at most.
 - **While documents are parsed and an index is built,** p50 stays at 30 to 32 ms and p95 at 41 to 44 ms.
 - **Typos:** with one typo in each question, correction adds 0.035 (+0.027 to +0.044) and changes nothing
@@ -211,11 +215,18 @@ reports as TAT-QA and FinQA, and an LLM rewrote the questions.
 - **One large index:** all 14 sets in a single index of 285,100 chunks answer in 26 ms p50 and 96 ms p95.
   The approximate search scores 0.644 there and an exact one 0.649. Each set in its own index scores 0.682.
 
+- **Data never used here before:** three sets opened once, at the end. Product documentation (watsonxdocs) went from 0.763 to 0.856,
+  medical answers (medicalqa) from 0.618 to 0.650, and US bills (lobbying) from 0.897 to 0.933.
+- **Real PDFs:** 142 research papers, all parsed without a failure, at 6.8 s each on the laptop's GPU. The right paper is in the
+  top five for 755 of 756 questions. The best passage inside it is there for about 58%.
+- **Other languages:** documents that are not in English now get a multilingual model by themselves. German questions went from
+  0.901 to 0.963, and product questions in German, French and Japanese from 0.573, 0.572 and 0.511 to 0.713, 0.671 and 0.680.
+
 **Where it still falls short**
 
 | Kind of data | What happens | What helps |
 |---|---|---|
-| Languages other than English | The default model is trained on English. Hindi scores 0.594 | Set the index's embedder to `granite-multilingual`: Hindi 0.938 |
+| Two languages in one knowledge base | The model is chosen for the whole index. If 10% of the words are English function words, it gets the English one, and questions in the other language suffer: Hindi 0.594 instead of 0.946 | Name `granite-multilingual` as the index's embedder, or keep a knowledge base per language |
 | Tables | Questions often leave out the company or the year, and rows look alike. The right table is in the top five for 65% of TAT-QA questions, offline. In 28 of 50 misses read by hand, another company's table there answered the question as worded | Name the company, product or report in the question and in the file name: top five for 79 to 87%, through the service. Or filter by it. Built in: word pairs (0.307 to 0.359 on TAT-QA), leaving numbers out of a chunk's length (to 0.377), counting pairs for more in tables (to 0.430), and a vector per row (to 0.492). The `qwen3-0.6b` embedder, offline: top five for 68%, but it is slow on a CPU |
 | Forum questions | The question and the answer use different words. A fifth of the right answers are not in the first 50 | Accurate mode, a little |
 | Long meeting transcripts | A question is about a whole meeting, and the index holds 200-token pieces of it | Accurate mode: 0.612 to 0.748, before word pairs |
@@ -471,8 +482,8 @@ more varied results, 1 by default) `"correct_spelling": false` (on by default), 
 - **Parsers:** `docling`, `markdown`, `plaintext`, `html_strip`
 - **Chunkers:** `docling_hybrid`, `docling_hierarchical`, `recursive`, `sentence`, `fixed`
 - **Embedders:**
-  - `granite-small` (384 dim, local Sentence Transformer, the default, for English)
-  - `granite-multilingual` (384 dim, local Sentence Transformer, for other languages)
+  - `granite-small` (384 dim, local Sentence Transformer, the default, for documents in English)
+  - `granite-multilingual` (384 dim, local Sentence Transformer; chosen by itself for documents in other languages, unless the index names an embedder)
   - `gte-base` (768 dim, local Sentence Transformer, the default until December 2026)
   - `bge-small` (384 dim, local Sentence Transformer)
   - `qwen3-0.6b` (1024 dim, local Sentence Transformer; best on tables and code, but slow on a CPU)
@@ -515,6 +526,7 @@ All configuration is environment-driven. See [`.env.example`](.env.example) for 
 | Variable | Default | Description |
 |---|---|---|
 | `QUARRY_DEFAULT_EMBEDDER` | `granite-small` | Embedder for new indexes that name none. An existing index keeps the one it was built with. |
+| `QUARRY_MULTILINGUAL_EMBEDDER` | `granite-multilingual` | Used instead when the index names no embedder, the default reads only English, and the documents are not in English. Empty turns this off. |
 | `QUARRY_EMBED_BATCH_WINDOW_MS` | `0` | Extra wait before each batch of questions. Questions that arrive during an encode already share the next batch, so a wait only slows a quiet service. |
 | `QUARRY_EMBED_MAX_BATCH` | `32` | Max batch size for micro-batching. |
 | `QUARRY_EMBED_DEVICE` | `cpu` | Where local embedders run: `cpu`, `cuda` or `mps`. |
@@ -650,8 +662,9 @@ These are fail-safe guards learned from production incidents.
 `python -m quarry.cli migrate` does the database part, and `scripts/start.sh` runs it at every start.
 
 - **The first run takes longer.** It computes keyword scores and a word list for every existing index. A second
-  service starting at the same time waits for the first. The time on a large database has not been
-  measured, so try it on a copy first.
+  service starting at the same time waits for the first. On a laptop with an M5, 285,100 chunks took 67 to 69 seconds
+  and grew from 1.9 to 2.2 GB, while searches in the old form kept answering (5 ms p95). Cut off after 30 seconds
+  and started again, it finished with the same result. Your server will differ, so try it on a copy first.
 - **Upgrade the API and the worker together.** An index built by an old worker after the migration
   has no keyword scores, so only semantic search finds anything in it until `migrate` runs again.
 - **A large index is shuffled when it is built.** From 50,000 chunks its vectors are stored again in random
