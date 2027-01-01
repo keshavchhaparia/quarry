@@ -161,15 +161,15 @@ def backfill_keywords() -> int:
 
 
 def _backfill(table: str, build) -> int:
+    """One transaction per index, so an upgrade that is cut off continues where it stopped."""
     with conn() as c, c.cursor() as cur:
-        # The API and the worker both migrate at boot: one does the work, the other waits.
-        cur.execute("SELECT pg_advisory_xact_lock(hashtext('quarry:keyword_postings'))")
         cur.execute("SELECT id FROM indexes i WHERE status = 'ready' AND chunk_count > 0 "
                     f"AND NOT EXISTS (SELECT 1 FROM {table} k WHERE k.index_id = i.id)")
         missing = [row["id"] for row in cur.fetchall()]
-        for index_id in missing:
+    for index_id in missing:
+        with conn() as c, c.cursor() as cur:
             build(cur, index_id)
-        c.commit()
+            c.commit()
     return len(missing)
 
 

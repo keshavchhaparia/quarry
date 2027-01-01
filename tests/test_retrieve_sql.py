@@ -242,6 +242,24 @@ def test_backfill_covers_old_indexes_once(index_id):
     assert _retrieve(index_id, k=3, hybrid_weight=1.0, q="zebra")
 
 
+def test_two_services_can_migrate_at_once(index_id):
+    """They start together on every deploy. Separate processes, because each has its own connections."""
+    import subprocess
+    import sys
+
+    import psycopg
+    with psycopg.connect(URL, autocommit=True) as c:
+        c.execute("DROP TABLE IF EXISTS quarry.migrations")
+    command = [sys.executable, "-m", "quarry.cli", "migrate"]
+    env = {**os.environ, "QUARRY_DATABASE_URL": URL, "QUARRY_ENV": "local"}
+    root = Path(__file__).parent.parent
+    both = [subprocess.Popen(command, cwd=root, env=env, stdout=subprocess.PIPE, text=True) for _ in range(2)]
+    output = [p.communicate(timeout=60)[0] for p in both]
+    assert [p.returncode for p in both] == [0, 0]
+    files = len(list((root / "migrations").glob("*.sql")))
+    assert sorted(text.count("applying") for text in output) == [0, files]
+
+
 def test_vectors_are_stored_in_the_row(index_id):
     import psycopg
     with psycopg.connect(URL) as c:
