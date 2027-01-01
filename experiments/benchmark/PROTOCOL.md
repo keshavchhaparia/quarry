@@ -226,3 +226,17 @@ of them are in `ideas.py`, with every score in `results/ideas-tune.json`.
 - **Speed:** 3 to 4 ms more at the median for a message that is split, nothing for others.
 - **Tried and dropped:** the parts without the whole message (long posts lost 0.10 to 0.32, before the rules
   that leave them whole), and merging by score instead of in turn (both in the top five for 41%, not 47%).
+
+## Ninth round (2027-01-02): data not seen before
+
+Written before any of these sets was scored:
+
+- **Three sets nobody has used here** (`--sets fresh`): product documentation, medical answers and US bills. They get
+  two scores, the original code and the current one, both with the same settings as the earlier rounds.
+  Nothing is chosen or adjusted on them, whatever they show.
+- **Real PDFs:** 150 research papers from arXiv, 100 of them with questions from Open RAG Bench, which an LLM wrote
+  and labelled with the paper and the section. The papers go in as PDF files. Half of the papers with questions are for
+  finding problems and the other half confirm a fix.
+- **Languages** (`--sets language`): German, French and Japanese. A way to pick the embedding model by language may be
+  chosen on the Spanish and Hindi sets, which have been seen. It becomes the default only if these four sets gain on average, none
+  loses more than 0.02, and all the English sets stay exactly as they are.

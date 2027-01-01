@@ -97,16 +97,26 @@ def load_ragbench(folder):
     return list(docs.values()), questions
 
 
-def load_coir(folder):
-    """Code retrieval sets: a corpus, questions and test judgments as separate tables."""
-    docs = [{"id": d["_id"], "title": d.get("title") or "", "text": d["text"]}
-            for d in read_jsonl(folder / "corpus.jsonl")]
+def load_tables(folder):
+    """A corpus, questions and test judgments as separate tables. Some sets call the id "_id"."""
+    def rows(name):
+        return [{"id": r.get("_id") or r.get("id"), **r} for r in read_jsonl(folder / name)]
+
+    docs = [{"id": d["id"], "title": d.get("title") or "", "text": d["text"]} for d in rows("corpus.jsonl")]
     gold: dict[str, dict[str, int]] = {}
     for r in read_jsonl(folder / "test.jsonl"):
-        if r["score"] > 0:
+        if int(r["score"]) > 0:
             gold.setdefault(r["query-id"], {})[r["corpus-id"]] = int(r["score"])
-    questions = [{"id": q["_id"], "text": q["text"], "gold": gold[q["_id"]]}
-                 for q in read_jsonl(folder / "queries.jsonl") if q["_id"] in gold]
+    questions = [{"id": q["id"], "text": q["text"], "gold": gold[q["id"]]}
+                 for q in rows("queries.jsonl") if q["id"] in gold]
+    return docs, questions
+
+
+def load_watsonx(folder):
+    docs = [{"id": d["doc_id"], "title": "", "text": d["md_document"]} for d in read_jsonl(folder / "corpus.jsonl")]
+    questions = [{"id": q["question_id"], "text": q["question"],
+                  "gold": {d.strip(): 1 for d in q["correct_answer_document_ids"].split(",")}}
+                 for split in ("train", "test") for q in read_jsonl(folder / f"{split}.jsonl")]
     return docs, questions
 
 
@@ -167,7 +177,9 @@ def load_t2ragbench(folder):
 @dataclass(frozen=True)
 class Spec:
     kind: str           # the kind of data, as reported
-    role: str           # "tune", "heldout", or "named": its own test, not part of the averages
+    # "tune" and "heldout" make the averages. The others are tests of their own: "named" (questions name
+    # the company), "fresh" (held out since 2027-01-02, never used to choose anything), "language"
+    role: str
     why: str
     licence: str
     repo: str
@@ -226,7 +238,7 @@ SPECS |= {
         "CC BY 4.0", *RAGBENCH, ragbench_files("tatqa"), load_ragbench),
     "cosqa": Spec(
         "code", "tune", "web search questions answered by Python functions", NO_LICENCE,
-        "CoIR-Retrieval/cosqa", "0846fa3b963a21bead36e9fab61451fc83b777a6", COIR_FILES, load_coir),
+        "CoIR-Retrieval/cosqa", "0846fa3b963a21bead36e9fab61451fc83b777a6", COIR_FILES, load_tables),
     "xquad-es": Spec(
         "Spanish", "tune", "encyclopedia paragraphs in a language close to English", "CC BY-SA 4.0",
         *XQUAD, {"validation.jsonl": "xquad.es/validation-00000-of-00001.parquet"}, load_xquad),
@@ -238,7 +250,7 @@ SPECS |= {
         "CC BY 4.0", *RAGBENCH, ragbench_files("finqa"), load_ragbench),
     "stackoverflow": Spec(
         "code", "heldout", "programming questions and answers mixing prose and code", NO_LICENCE,
-        "CoIR-Retrieval/stackoverflow-qa", "67c8d0ffd93a57d311218b4cfaf323133e6579aa", COIR_FILES, load_coir),
+        "CoIR-Retrieval/stackoverflow-qa", "67c8d0ffd93a57d311218b4cfaf323133e6579aa", COIR_FILES, load_tables),
     "wands": Spec(
         "products", "heldout", "a furniture catalogue with short shopping searches and graded matches", "MIT",
         "wayfair/WANDS", "3b74dcf4ba29ab8ff3e6a50b5b09fc627cb882b5",
@@ -272,11 +284,46 @@ SPECS |= {
 }
 
 
+XPQA = ("mteb/XPQARetrieval", "fc4624be978945a0ceebbc4b85737258fe26330b")
+
+
+def xpqa_files(language):
+    return {local: f"{language}-{language}-{part}/test-00000-of-00001.parquet"
+            for local, part in (("corpus.jsonl", "corpus"), ("queries.jsonl", "queries"), ("test.jsonl", "qrels"))}
+
+
+SPECS |= {
+    "watsonxdocs": Spec(
+        "product documentation", "fresh", "a software product's online documentation, with questions people asked about it",
+        "Apache 2.0", "ibm-research/watsonxDocsQA", "f7da4b6d8a8c4609c49fda06af3bea29b6ef9be4",
+        {"corpus.jsonl": "corpus/train-00000-of-00001.parquet", "train.jsonl": "question_answers/train-00000-of-00001.parquet",
+         "test.jsonl": "question_answers/test-00000-of-00001.parquet"}, load_watsonx),
+    "medicalqa": Spec(
+        "medical", "fresh", "short questions and answers about illnesses, many of them about similar ones",
+        "CC0", "mteb/medical_qa", "a77efe81ec0c03aff7fecde742a5c9c4c46f6005",
+        {"corpus.jsonl": "corpus.jsonl", "queries.jsonl": "queries.jsonl", "test.jsonl": "default.jsonl"}, load_tables),
+    "lobbying": Spec(
+        "legal", "fresh", "summaries of US bills, found by their official titles",
+        "CC BY 4.0", "mteb/legalbench_corporate_lobbying", "f43436957b41692dd3e1b06a6d7116cd09f6a1db",
+        {"corpus.jsonl": "corpus.jsonl", "queries.jsonl": "queries.jsonl", "test.jsonl": "qrels/test.jsonl"}, load_tables),
+    "germanquad": Spec(
+        "German", "language", "encyclopedia passages and questions written in German", "CC BY 4.0",
+        "mteb/germanquad-retrieval", "9af36714ebd9bba5235c4b9862779adaddbfae52",
+        {"corpus.jsonl": "corpus/data-00000-of-00001.arrow", "queries.jsonl": "queries/data-00000-of-00001.arrow",
+         "test.jsonl": HUB.format(repo="mteb/germanquad-retrieval-qrels", revision="ed232776ce5d736028c1da18e81ab7048969f369",
+                                  path="test/data-00000-of-00001.arrow")}, load_tables),
+    **{f"xpqa-{short}": Spec(
+        language, "language", "shoppers' questions and short answers about products", "CDLA-Sharing 1.0",
+        *XPQA, xpqa_files(code), load_tables)
+       for short, code, language in (("de", "deu", "German"), ("fr", "fra", "French"), ("ja", "jpn", "Japanese"))},
+}
+
+
 def names(selection: str) -> list[str]:
-    """"tune", "heldout", "all" (both of those), "named", or a comma-separated list of set names."""
+    """"all" ("tune" and "heldout"), one role, or a comma-separated list of set names."""
     if selection == "all":
         return names("tune") + names("heldout")
-    if selection in ("tune", "heldout", "named"):
+    if selection in {s.role for s in SPECS.values()}:
         return [n for n, s in SPECS.items() if s.role == selection]
     chosen = selection.split(",")
     unknown = [n for n in chosen if n not in SPECS]
@@ -285,11 +332,13 @@ def names(selection: str) -> list[str]:
     return chosen
 
 
-def _parquet_to_jsonl(blob: bytes) -> bytes:
+def _table_to_jsonl(blob: bytes, kind: str) -> bytes:
     import io
 
+    import pyarrow as pa
     import pyarrow.parquet as pq
-    return "\n".join(json.dumps(r) for r in pq.read_table(io.BytesIO(blob)).to_pylist()).encode()
+    table = pq.read_table(io.BytesIO(blob)) if kind == ".parquet" else pa.ipc.open_stream(blob).read_all()
+    return "\n".join(json.dumps(r) for r in table.to_pylist()).encode()
 
 
 def fetch(name: str) -> Path:
@@ -298,12 +347,13 @@ def fetch(name: str) -> Path:
     for local, remote in spec.files.items():
         if (folder / local).exists():
             continue
-        url = spec.host.format(repo=spec.repo, revision=spec.revision, path=remote)
+        url = (remote if remote.startswith("https://")
+               else spec.host.format(repo=spec.repo, revision=spec.revision, path=remote))
         print(f"  downloading {url}", flush=True)
         with urllib.request.urlopen(url) as r:
             blob = r.read()
-        if remote.endswith(".parquet"):
-            blob = _parquet_to_jsonl(blob)
+        if (kind := Path(remote).suffix) in (".parquet", ".arrow"):
+            blob = _table_to_jsonl(blob, kind)
         partial = folder / f"{local}.part"
         partial.write_bytes(blob)
         partial.replace(folder / local)
