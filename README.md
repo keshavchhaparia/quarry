@@ -87,8 +87,8 @@ whole name ("deferred tax assets") is what tells them apart.
 
 **Table rows.** One vector for a whole table says what it is about, not which rows it has. So each row also
 gets a vector, made from its name and the column headings, without the amounts or the text around the table.
-A chunk is ranked by whichever of its vectors is nearest to the question. It works for Markdown tables and for
-the way Docling writes them, and tables of contents are skipped. There is nothing to set. An index built by an
+A chunk is ranked by whichever of its vectors is nearest to the question. Tables from every parser are written
+as Markdown, with the headings repeated when a long one is cut. Tables of contents are skipped. There is nothing to set. An index built by an
 older version gets row vectors when it is rebuilt.
 
 **File names.** A page of a report seldom says whose report it is, but its file is called `acme-corp_2019.pdf`. So
@@ -138,8 +138,11 @@ held-out sets were not used to choose a setting, with one exception below. They 
 changes, after word pairs and spelling correction, after numbers stopped counting towards length,
 after each of two versions of the table boost, and with table rows. The exception is FinQA: while table rows
 were being developed it was scored beside TAT-QA, so it is no longer an independent check for tables. "Before" is the code before the
-work of December 2026. Every set was cut with the `recursive` chunker at 200 tokens, not with the
-`docling_hybrid` chunker at 160 that a new index gets by default.
+work of December 2026. Every set was cut with the `recursive` chunker at 200 tokens. A new index gets
+`docling_hybrid` at 160 by default, so all sets were run again with that, and no set changed by more than
+chance: the tuning average is 0.667 instead of 0.670 and the held-out average 0.725 instead of 0.727. These
+sets are Markdown and plain text. Files that Docling reads (PDF, office, HTML) are cut differently, and were
+checked offline only: see [PROTOCOL.md](experiments/benchmark/PROTOCOL.md).
 
 The score is nDCG@10, from 0 to 1. It is higher when the right documents are nearer the top.
 
@@ -724,8 +727,10 @@ code and aggregate results are in [`experiments/`](experiments/).
 ## Gotchas worth not rediscovering
 
 - **Parser choice constrains chunker capability.** `docling_hybrid` needs a
-  `DoclingDocument`; with a cheap parser it falls back to recursive chunking. Structure-aware
-  chunking requires a structure-aware parser.
+  `DoclingDocument`, which only files parsed by Docling have (PDF, office files, HTML). Markdown and plain text get
+  recursive chunks of the same size instead. Structure-aware chunking requires a structure-aware parser.
+- **Docling's chunkers write a table as sentences** ("row, column = value.") unless told otherwise, and cut
+  them in the middle of a row. Quarry asks for Markdown: see `quarry/adapters/chunkers/docling_hybrid.py`.
 - **Never route markdown/plain text through Docling** — it loads layout models and took
   72 s on an 8 KB markdown file. `PARSER_PREFERENCE` is cheapest-capable-first.
 - **pgvector wants `[1,2,3]`**, not the Postgres array `{1,2,3}` psycopg produces from a list.

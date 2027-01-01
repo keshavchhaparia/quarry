@@ -33,7 +33,7 @@ log = logging.getLogger("quarry.pipeline")
 # degenerate index; heading-awareness was added to the recursive chunker and two
 # consecutive rebuilds still produced 0 headings. In each case the config was byte
 # identical, so the build was treated as already done.
-PIPELINE_VERSION = 9
+PIPELINE_VERSION = 10
 
 
 def config_hash(config: dict) -> str:

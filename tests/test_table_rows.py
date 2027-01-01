@@ -33,19 +33,12 @@ def test_words_in_other_columns_are_kept():
     assert row_texts(table) == ["404 Not found \\| gone no\nCode Meaning Retry", "E12 Paper jam yes\nCode Meaning Retry"]
 
 
-def test_doclings_sentences_give_the_same_rows():
-    content = ("Our taxes were:\nDeferred tax assets, net, 2019 = $1,204.5. Deferred tax assets, net, 2018 = (219). "
-               "Total, 2019 = 3.1. Total, 2018 = -")
-    assert row_texts(content) == ["Deferred tax assets, net\n2019 2018", "Total\n2019 2018"]
-
-
 @pytest.mark.parametrize("content", [
     "", "Plain prose, with a comma.", "x, y = 1, 2\na, b = f(x)", "| just | one |", "a | b | c\nd | e | f",
     "Mortality fell (95% CI, P = 0.01; OR = 2.3; n = 40; RR = 1.1).",
     "| Name | Value |\n|---|---|",
     # tables of contents
     "| Contents | |\n|---|---|\n| Battery ........ | 9 |\n| Replacing the battery | 22 |",
-    "Battery ........, Page = 9. Replacing the battery, Page = 22. Printer, Page = 23",
 ])
 def test_text_without_a_table_has_no_rows(content):
     assert row_texts(content) == []
@@ -54,7 +47,7 @@ def test_text_without_a_table_has_no_rows(content):
 def test_a_very_long_line_is_fast():
     started = time.perf_counter()
     row_texts("word, " * 200_000)
-    row_texts("a, b " * 100_000 + " = 1. c, d = 2. e, f = 3")
+    row_texts("| a " * 100_000 + "|\n|---|\n| b | 1 |")
     assert time.perf_counter() - started < 2
 
 

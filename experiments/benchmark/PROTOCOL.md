@@ -164,3 +164,36 @@ of them are in `ideas.py`, with every score in `results/ideas-tune.json`.
   cost one question at most.
 - **The fourteen other sets cannot show harm,** because the benchmark gives their files numbers for names. They
   were run to check that nothing breaks.
+
+## Seventh round (2027-01-01): the default chunker
+
+- **Why:** all scores above were made with the `recursive` chunker at 200 tokens, but a new index gets
+  `docling_hybrid` at 160. That chunker cuts only files Docling has parsed. Markdown and plain text, which all
+  these sets are, get recursive chunks of 160 instead.
+- **Markdown and plain text, through the service:** no change beyond chance on any of 17 sets. nDCG@10 against
+  the sixth round: tuning 0.667 (-0.003, 95% interval -0.006 to +0.000), held-out 0.725 (-0.001, -0.005 to +0.003), sets
+  with file names 0.699 (-0.002, -0.013 to +0.008). There are about 20% more chunks.
+- **Files read by Docling, offline only:** the same texts were sent through Docling as Markdown files, and ranked
+  outside the service with the same formula. Real PDFs would add parsing errors, which this does not measure.
+
+  | nDCG@10, offline | recursive 200 | Docling before | Docling now |
+  |---|---|---|---|
+  | TAT-DQA, with file names | 0.685 | 0.647 | **0.677** |
+  | TAT-QA | 0.504 | 0.481 | **0.493** |
+  | FinQA, with file names | 0.690 | 0.695 | 0.695 |
+  | Help center (WixQA) | 0.623 | 0.611 | not run |
+  | IT support (TechQA) | 0.699 | 0.684 | 0.684 |
+  | Scientific claims (SciFact) | 0.773 | 0.770 | 0.770 |
+  | Product manual (eManual) | 0.868 | 0.862 | not run |
+  | Spanish (XQuAD) | 0.914 | 0.916 | not run |
+
+- **Cause and fix:** Docling's chunkers wrote tables as "row, column = value." sentences, cut in the middle of a
+  row. They are now Markdown tables with the headings repeated. TAT-DQA gained 0.030 (+0.015 to +0.044), and its
+  top 5 went from 77% to 80%. TAT-QA gained 0.012 (-0.001 to +0.026). The fix was chosen on TAT-DQA. FinQA's
+  tables are not recognised by Docling, so it says nothing about this. Sets marked "not run" have few tables.
+- **On a real manual** the two forms are level: 0.01 or less apart either way at equal reading length.
+- **Still a little behind:** IT support loses 0.015 through Docling (-0.027 to -0.003). Chunks of 260 tokens
+  instead of 160 gave +0.008 there, -0.004 on eManual, 0.000 on SciFact and -0.008 on TAT-DQA, so the size stays.
+- **Speed is the same.** Timed in turns, twice each: TAT-QA 38 and 39 ms with the default against 37 and 39, SciFact 24
+  and 24 against 22 and 22. The laptop was in Low Power Mode, which makes everything slower, so these are
+  not comparable with earlier timings, and the other times of this round were thrown away.
