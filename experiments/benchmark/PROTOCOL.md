@@ -197,3 +197,30 @@ of them are in `ideas.py`, with every score in `results/ideas-tune.json`.
 - **Speed is the same.** Timed in turns, twice each: TAT-QA 38 and 39 ms with the default against 37 and 39, SciFact 24
   and 24 against 22 and 22. The laptop was in Low Power Mode, which makes everything slower, so these are
   not comparable with earlier timings, and the other times of this round were thrown away.
+
+## Eighth round (2027-01-01): kinds of question, and two at once
+
+- **Style, through the service:** 200 questions from each of five tuning sets (manual, help center, IT support,
+  science, TAT-QA), in the styles of `messy.py`. A right document is in the top five for 81% as asked, 80% in lower
+  case without punctuation, 80% with a few typos, 79% with filler, 78% in capitals, 77% with many typos and 50% as
+  three keywords. Two unrelated questions in one message: 66% for the first and 41% for the second.
+- **Two questions at once** is measured by `double.py`: 120 pairs per set of related questions with different answers,
+  joined in four ways, through the service. The share with a right document for **both**:
+
+  | | top 3, whole | top 3, split | top 5, whole | top 5, split |
+  |---|---|---|---|---|
+  | Product manual (eManual) | 48% | **64%** | 71% | **82%** |
+  | Help center (WixQA) | 11% | **25%** | 18% | **29%** |
+  | Tables (TAT-QA) | 8% | **18%** | 13% | **21%** |
+  | FinQA, with file names | 12% | **24%** | 26% | **37%** |
+  | Long documents (2WikiMQA) | 59% | **93%** | 80% | **96%** |
+  | ConvFinQA, with file names | 15% | **27%** | 26% | **37%** |
+
+- **The first three sets chose the method, and the last three confirmed it.** They are not fully independent: which
+  questions of every set would be split was read while writing the rules, without scores. The pairs are made
+  up from single questions, so real messages may split less cleanly.
+- **Single questions:** -0.0001 nDCG@10 (-0.0004 to +0.0002) on five tuning sets. Of about 11,000 questions in 16 sets,
+  46 are split. Some of those really are double questions whose answer key covers both parts.
+- **Speed:** 3 to 4 ms more at the median for a message that is split, nothing for others.
+- **Tried and dropped:** the parts without the whole message (long posts lost 0.10 to 0.32, before the rules
+  that leave them whole), and merging by score instead of in turn (both in the top five for 41%, not 47%).

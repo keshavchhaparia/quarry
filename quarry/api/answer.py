@@ -156,7 +156,7 @@ async def answer(request: Request,
     # With no k in the request or the index, the default of 3 matches a typical platform-hosted
     # KB (top_k: 3), so a comparison measures retrieval and not how much text each side sent.
     try:
-        hits, _, _ = await search(idx, question, k=_dig(payload, _TOPK_KEYS))
+        hits = (await search(idx, question, k=_dig(payload, _TOPK_KEYS))).hits
     except Exception as exc:                                   # noqa: BLE001
         log.exception("retrieval failed for kb_id=%s", kb_id)
         return _reply(f"Knowledge lookup temporarily unavailable ({type(exc).__name__}).",

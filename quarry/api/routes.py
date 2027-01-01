@@ -257,16 +257,18 @@ async def retrieve(body: RetrieveRequest):
     if idx["status"] != "ready":
         raise HTTPException(409, f"index is '{idx['status']}', not ready")
 
-    hits, timings, searched = await search(
+    found = await search(
         idx, body.query, k=body.k, metadata_filter=body.metadata_filter,
         hybrid_weight=body.hybrid_weight, candidates=body.candidates or None,
         expand_parents=body.expand_parents, mmr_lambda=body.mmr_lambda, rerank=body.rerank,
-        correct_spelling=body.correct_spelling)
+        correct_spelling=body.correct_spelling, split_questions=body.split_questions)
+    timings = found.timings
     timings["total"] = sum(timings.values())
     return RetrieveResponse(
         index_id=str(idx["id"]),
-        hits=[HitOut(**h.__dict__) for h in hits],
-        corrected_query=searched if searched != body.query else None,
+        hits=[HitOut(**h.__dict__) for h in found.hits],
+        corrected_query=found.question if found.question != body.query else None,
+        questions=found.parts or None,
         timings_ms={stage: round(ms, 2) for stage, ms in timings.items()},
     )
 

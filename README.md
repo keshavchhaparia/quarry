@@ -101,6 +101,12 @@ the response says so in `corrected_query`. Words the documents know, words under
 words with capitals after the first letter are left alone. Turn it off with `"correct_spelling": false`, in an index's
 `retrieval` config or in one request.
 
+**Several questions at once.** "How do I reset it? Also, what does E6 mean?" has one vector between two topics, and
+the second question often finds nothing. So the message and each question in it are searched, and their hits
+are taken in turn. The response lists the `questions`, and its hits are then not in order of `score`. A message
+stays whole when a later question leans on the first ("and how do I use it?"), or when it is mostly a
+description. It recognises English questions only. Turn it off with `"split_questions": false`, in the same two places.
+
 **Two modes.** *Fast* is the default and suits a voice turn. *Accurate* adds a reranker, and **it is
 off unless you ask for it**: set `"rerank": true` in an index's `retrieval` config or in one
 `/v1/retrieve` request. Until then the reranker model is neither downloaded nor loaded. To keep it off
@@ -214,6 +220,8 @@ reports as TAT-QA and FinQA, and an LLM rewrote the questions.
 | Forum questions | The question and the answer use different words. A fifth of the right answers are not in the first 50 | Accurate mode, a little |
 | Long meeting transcripts | A question is about a whole meeting, and the index holds 200-token pieces of it | Accurate mode: 0.612 to 0.748, before word pairs |
 | Short product searches | Keywords add little, and the new embedder is slightly worse than gte-base | Accurate mode: 0.750 to 0.774, before word pairs |
+| Two questions in one message | They share the hits, and only English ones are told apart. Both are in the top five for 44% of pairs on three tuning sets and 56% on three others, against 34% and 44% before splitting | Ask one at a time, or ask for more hits |
+| Bare keywords | Three words without a question find a right document in the top five for 50% of questions, against 81% for the full question | Send the whole question |
 | Questions the documents do not answer | A `similarity` threshold that keeps 95% of real questions stops 85 to 100% of those on another topic, but only 6 to 15% of those on the right topic | Let the model that writes the answer say it does not know |
 
 The rules are in [`experiments/benchmark/PROTOCOL.md`](experiments/benchmark/PROTOCOL.md), and
@@ -433,6 +441,7 @@ curl -X POST http://localhost:8080/v1/retrieve \
 | `POST /v1/retrieve` | `{kb_id, query, k}` → chunks (hot path). Each hit has `score` (fused; compare within one response) and `similarity` (dense cosine, null for keyword-only hits — the one to threshold on) |
 | `POST /v1/retrieve` with `rerank: true` | accurate mode for this request (off by default). Hits also carry `rerank_score`, and are in the final order |
 | `POST /v1/retrieve` with `index_id` | query a **specific** index — how A/B and evaluation work |
+| `POST /v1/retrieve` with `split_questions: false` | search a message with several questions only as a whole. Otherwise `questions` in the response lists those searched one by one, or null |
 | `POST /v1/retrieve` with `correct_spelling: false` | search the question exactly as typed. Otherwise `corrected_query` in the response holds the corrected question, or null |
 | `GET  /v1/documents/{id}/figures/{n}` | an image from a document, as PNG. Hits (and `/answer` results) link to it: `meta.figures` is a list of `{n, page, width, height, caption, text, url}`. Needs the bearer token |
 | `GET  /v1/collections/{id}/quality` | ingestion report: empty sources, duplicates, extraction ratio |
@@ -455,7 +464,7 @@ Everything is data, which is what makes strategies swappable per KB:
 ```
 
 `retrieval` also takes `"rerank": true` (accurate mode, off by default), `"mmr_lambda"` (below 1 for
-more varied results, 1 by default) and `"correct_spelling": false` (on by default).
+more varied results, 1 by default) `"correct_spelling": false` (on by default), and `"split_questions": false` (on by default).
 
 **Available adapters:**
 

@@ -95,6 +95,7 @@ class RetrieveRequest(BaseModel):
     metadata_filter: dict[str, Any] | None = None
     rerank: bool | None = Field(None, description="Reorder with the cross-encoder: more accurate, slower")
     correct_spelling: bool | None = Field(None, description="Correct typos to words the documents use. On by default")
+    split_questions: bool | None = Field(None, description="Also search each question of a message that holds several. On by default")
 
 
 class HitOut(BaseModel):
@@ -114,6 +115,8 @@ class RetrieveResponse(BaseModel):
     index_id: str
     hits: list[HitOut]
     corrected_query: str | None = Field(None, description="The question as searched, when typos were corrected")
+    questions: list[str] | None = Field(None, description="The questions searched one by one, when the message held several. "
+                                        "The hits then alternate between them, so they are not in order of score")
     timings_ms: dict[str, float]
 
 

@@ -1,0 +1,56 @@
+{
+ "emanual": {
+  "whole": {
+   "first, top 5": 0.883,
+   "second, top 5": 0.817,
+   "both, top 3": 0.483,
+   "both, top 5": 0.708,
+   "both, top 10": 0.9,
+   "split": 0.0
+  },
+  "split": {
+   "first, top 5": 0.925,
+   "second, top 5": 0.883,
+   "both, top 3": 0.642,
+   "both, top 5": 0.817,
+   "both, top 10": 0.9,
+   "split": 0.875
+  }
+ },
+ "wixqa": {
+  "whole": {
+   "first, top 5": 0.567,
+   "second, top 5": 0.367,
+   "both, top 3": 0.108,
+   "both, top 5": 0.175,
+   "both, top 10": 0.292,
+   "split": 0.0
+  },
+  "split": {
+   "first, top 5": 0.625,
+   "second, top 5": 0.55,
+   "both, top 3": 0.25,
+   "both, top 5": 0.292,
+   "both, top 10": 0.433,
+   "split": 0.875
+  }
+ },
+ "tatqa": {
+  "whole": {
+   "first, top 5": 0.467,
+   "second, top 5": 0.292,
+   "both, top 3": 0.075,
+   "both, top 5": 0.125,
+   "both, top 10": 0.208,
+   "split": 0.0
+  },
+  "split": {
+   "first, top 5": 0.525,
+   "second, top 5": 0.35,
+   "both, top 3": 0.175,
+   "both, top 5": 0.208,
+   "both, top 10": 0.275,
+   "split": 0.892
+  }
+ }
+}
