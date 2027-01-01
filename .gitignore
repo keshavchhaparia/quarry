@@ -24,3 +24,6 @@ experiments/ablation/corpora/
 experiments/ablation/data/
 experiments/ablation/results/*cache*.json
 experiments/ablation/results/*.log
+
+# Benchmark: downloaded sets, vectors and per-question scores
+experiments/benchmark/cache/

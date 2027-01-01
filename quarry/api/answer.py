@@ -31,13 +31,12 @@ import logging
 import time
 from typing import Any
 
-import numpy as np
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import JSONResponse
 
 from ..config import settings
 from ..db import conn
-from ..retrieval import embedder_pool, query as qmod
+from ..retrieval.search import search
 
 log = logging.getLogger("quarry.answer")
 
@@ -154,22 +153,10 @@ async def answer(request: Request,
         return _reply("No information is available for this knowledge base.", [], str(kb_id),
                       None, round((time.perf_counter() - t0) * 1000, 2))
 
-    rcfg = (idx["config"] or {}).get("retrieval", {})
-    # Default 3 to match a typical platform-hosted KB's default (top_k: 3), so a
-    # comparison measures retrieval and not how much text each side happened to send.
-    # Resolution and bounding are shared with /v1/retrieve so the two endpoints cannot
-    # disagree about the same knowledge base.
-    k = qmod.clamp_k(_dig(payload, _TOPK_KEYS), rcfg.get("k"))
-
+    # With no k in the request or the index, the default of 3 matches a typical platform-hosted
+    # KB (top_k: 3), so a comparison measures retrieval and not how much text each side sent.
     try:
-        pool = embedder_pool.pool_for(idx["embedder_name"])
-        qvec = await pool.encode_one(question)
-        hits, _ = qmod.retrieve(
-            index_id=str(idx["id"]), embedding_dim=idx["embedding_dim"],
-            query_text=question, query_vector=np.asarray(qvec), k=k,
-            hybrid_weight=rcfg.get("hybrid_weight", 0.5),
-            candidates=rcfg.get("candidates", 30),
-            expand_parents=rcfg.get("expand_parents", True))
+        hits = (await search(idx, question, k=_dig(payload, _TOPK_KEYS))).hits
     except Exception as exc:                                   # noqa: BLE001
         log.exception("retrieval failed for kb_id=%s", kb_id)
         return _reply(f"Knowledge lookup temporarily unavailable ({type(exc).__name__}).",
@@ -181,11 +168,11 @@ async def answer(request: Request,
     # Never log raw query text at INFO (PII / customer utterances).
     import hashlib
     q_fp = hashlib.sha256(question.encode()).hexdigest()[:12]
-    log.info("answer kb q_len=%d q_fp=%s kb=%s idx=%s k=%d hits=%d %.1fms",
-             len(question), q_fp, str(kb_id)[:8], str(idx["id"])[:8], k, len(hits), elapsed)
+    log.info("answer kb q_len=%d q_fp=%s kb=%s idx=%s hits=%d %.1fms",
+             len(question), q_fp, str(kb_id)[:8], str(idx["id"])[:8], len(hits), elapsed)
 
     return _reply(
         "\n\n---\n\n".join(parts) or "No relevant information found in the knowledge base.",
         [{"content": h.content, "heading": h.heading, "score": round(h.score, 6),
-          "document": str(h.document_id)} for h in hits],
+          "document": str(h.document_id), "figures": h.meta.get("figures", [])} for h in hits],
         str(kb_id), str(idx["id"]), elapsed)

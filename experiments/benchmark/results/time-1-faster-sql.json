@@ -1,0 +1,220 @@
+{
+ "label": "time-1-faster-sql",
+ "index": {
+  "chunker": {
+   "name": "recursive",
+   "params": {
+    "max_tokens": 200
+   }
+  }
+ },
+ "request": {},
+ "machine": {
+  "cpu": "Apple M5",
+  "cores": 10,
+  "torch_threads": 4
+ },
+ "sets": {
+  "wixqa": {
+   "kind": "help center",
+   "chunks": 16905,
+   "questions": 200,
+   "ndcg@10": 0.5813,
+   "recall@5": 0.7025,
+   "recall@10": 0.8217,
+   "timings_ms": {
+    "embed": {
+     "p50": 34.0,
+     "p95": 46.0
+    },
+    "query": {
+     "p50": 64.3,
+     "p95": 128.0
+    },
+    "total": {
+     "p50": 102.0,
+     "p95": 177.9
+    }
+   },
+   "load_average": 5.9
+  },
+  "fiqa": {
+   "kind": "finance forum",
+   "chunks": 72332,
+   "questions": 200,
+   "ndcg@10": 0.3696,
+   "recall@5": 0.3602,
+   "recall@10": 0.4613,
+   "timings_ms": {
+    "embed": {
+     "p50": 49.7,
+     "p95": 52.8
+    },
+    "query": {
+     "p50": 197.9,
+     "p95": 440.6
+    },
+    "total": {
+     "p50": 245.2,
+     "p95": 490.1
+    }
+   },
+   "load_average": 3.3
+  },
+  "scifact": {
+   "kind": "scientific text",
+   "chunks": 8163,
+   "questions": 200,
+   "ndcg@10": 0.7447,
+   "recall@5": 0.8154,
+   "recall@10": 0.8803,
+   "timings_ms": {
+    "embed": {
+     "p50": 32.4,
+     "p95": 44.4
+    },
+    "query": {
+     "p50": 46.0,
+     "p95": 97.6
+    },
+    "total": {
+     "p50": 79.9,
+     "p95": 140.2
+    }
+   },
+   "load_average": 3.5
+  },
+  "emanual": {
+   "kind": "product manual",
+   "chunks": 299,
+   "questions": 200,
+   "ndcg@10": 0.8423,
+   "recall@5": 0.9217,
+   "recall@10": 0.9667,
+   "timings_ms": {
+    "embed": {
+     "p50": 34.1,
+     "p95": 41.7
+    },
+    "query": {
+     "p50": 12.0,
+     "p95": 18.8
+    },
+    "total": {
+     "p50": 47.2,
+     "p95": 56.0
+    }
+   },
+   "load_average": 3.6
+  },
+  "techqa": {
+   "kind": "IT support notes",
+   "chunks": 12171,
+   "questions": 200,
+   "ndcg@10": 0.5923,
+   "recall@5": 0.6491,
+   "recall@10": 0.7551,
+   "timings_ms": {
+    "embed": {
+     "p50": 52.5,
+     "p95": 111.0
+    },
+    "query": {
+     "p50": 133.2,
+     "p95": 338.1
+    },
+    "total": {
+     "p50": 190.7,
+     "p95": 453.6
+    }
+   },
+   "load_average": 7.0
+  },
+  "tatqa": {
+   "kind": "tables",
+   "chunks": 12940,
+   "questions": 200,
+   "ndcg@10": 0.2216,
+   "recall@5": 0.2554,
+   "recall@10": 0.3093,
+   "timings_ms": {
+    "embed": {
+     "p50": 34.0,
+     "p95": 40.8
+    },
+    "query": {
+     "p50": 47.5,
+     "p95": 83.5
+    },
+    "total": {
+     "p50": 82.4,
+     "p95": 122.7
+    }
+   },
+   "load_average": 5.5
+  },
+  "cosqa": {
+   "kind": "code",
+   "chunks": 6297,
+   "questions": 200,
+   "ndcg@10": 0.14,
+   "recall@5": 0.155,
+   "recall@10": 0.305,
+   "timings_ms": {
+    "embed": {
+     "p50": 34.3,
+     "p95": 39.1
+    },
+    "query": {
+     "p50": 17.1,
+     "p95": 23.2
+    },
+    "total": {
+     "p50": 51.9,
+     "p95": 60.1
+    }
+   },
+   "load_average": 4.7
+  },
+  "xquad-es": {
+   "kind": "Spanish",
+   "chunks": 273,
+   "questions": 200,
+   "ndcg@10": 0.7588,
+   "recall@5": 0.91,
+   "recall@10": 0.95,
+   "timings_ms": {
+    "embed": {
+     "p50": 33.1,
+     "p95": 40.0
+    },
+    "query": {
+     "p50": 10.8,
+     "p95": 15.6
+    },
+    "total": {
+     "p50": 43.8,
+     "p95": 54.8
+    }
+   },
+   "load_average": 4.3
+  }
+ },
+ "average": {
+  "ndcg@10": [
+   0.5313,
+   0.516,
+   0.5467
+  ],
+  "recall@5": [
+   0.5962,
+   0.578,
+   0.6142
+  ],
+  "recall@10": [
+   0.6812,
+   0.6637,
+   0.6985
+  ]
+ }
+}

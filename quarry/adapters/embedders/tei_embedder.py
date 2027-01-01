@@ -34,13 +34,14 @@ import os
 
 import numpy as np
 
-from ..base import EMBEDDERS
+from ..base import EMBEDDERS, QWEN3_QUERY_PREFIX
 
 
 class _TEIBase:
     """Calls a TEI server's OpenAI-compatible /v1/embeddings endpoint."""
     model_id: str = ""
     dim: int = 0
+    query_prefix: str = ""
     env_url: str = "QUARRY_TEI_URL"
 
     def __init__(self) -> None:
@@ -72,9 +73,10 @@ class _TEIBase:
     def encode(self, texts: list[str], is_query: bool = False) -> np.ndarray:
         if not texts:
             return np.zeros((0, self.dim), dtype=np.float32)
+        prefix = self.query_prefix if is_query else ""
         r = self._ensure().post(
             f"{self.base_url}/v1/embeddings",
-            json={"input": list(texts), "model": self.model_id or "tei"},
+            json={"input": [prefix + t for t in texts], "model": self.model_id or "tei"},
         )
         r.raise_for_status()
         data = sorted(r.json()["data"], key=lambda d: d.get("index", 0))
@@ -97,3 +99,4 @@ class TeiGteBase(_TEIBase):
 class TeiQwen3(_TEIBase):
     model_id = "Qwen/Qwen3-Embedding-0.6B"
     dim = 1024
+    query_prefix = QWEN3_QUERY_PREFIX

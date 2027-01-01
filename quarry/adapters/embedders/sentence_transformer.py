@@ -1,9 +1,10 @@
 """Local embedders. These are the default path — measured 9.6ms versus ~115ms for a
 hosted API from us-east, with better tail behaviour and no rate limits.
 
-Measured on a 41-question golden set (same chunks, only the embedder varied):
+The default, granite-small, was chosen on public data: see experiments/benchmark. An earlier
+comparison, on a 41-question golden set (same chunks, only the embedder varied):
 
-    gte-base    768d  R@600w 0.85  R@5 0.90  R@1 0.58   9.6ms   <- best value
+    gte-base    768d  R@600w 0.85  R@5 0.90  R@1 0.58   9.6ms
     bge-small   384d  R@600w 0.85  R@5 0.85  R@1 0.51   8.3ms
     qwen3-0.6b 1024d  R@600w 0.93  R@5 0.93  R@1 0.54  28.1ms   <- ties the API on budget metrics
     (openai text-embedding-3-small: R@600w 0.93, R@5 0.93, R@1 0.71, ~387ms from IN)
@@ -19,7 +20,7 @@ import threading
 
 import numpy as np
 
-from ..base import EMBEDDERS
+from ..base import EMBEDDERS, QWEN3_QUERY_PREFIX
 
 log = logging.getLogger("quarry.embedder")
 
@@ -90,6 +91,7 @@ class _STBase:
     dim: int = 0
     query_prefix: str = ""
     passage_prefix: str = ""
+    english_only: bool = False
 
     def __init__(self) -> None:
         self._model = None
@@ -101,7 +103,12 @@ class _STBase:
                 if self._model is None:
                     _configure_threads()      # MUST happen before the model loads
                     from sentence_transformers import SentenceTransformer
-                    self._model = SentenceTransformer(self.model_id)
+                    from ...config import settings
+                    # float32 always: gte-base is stored in half precision, current libraries
+                    # load it that way, and most server CPUs are far slower in it.
+                    self._model = SentenceTransformer(
+                        self.model_id, device=settings().embed_device,
+                        model_kwargs={"dtype": "float32"})
         return self._model
 
     def warm(self) -> None:
@@ -123,12 +130,28 @@ class _STBase:
 class GteBase(_STBase):
     model_id = "thenlper/gte-base"
     dim = 768
+    english_only = True
+
+
+@EMBEDDERS.register("granite-small")
+class GraniteSmall(_STBase):
+    model_id = "ibm-granite/granite-embedding-small-english-r2"      # Apache 2.0
+    dim = 384
+    english_only = True
+
+
+@EMBEDDERS.register("granite-multilingual")
+class GraniteMultilingual(_STBase):
+    """For knowledge bases that are not in English."""
+    model_id = "ibm-granite/granite-embedding-97m-multilingual-r2"    # Apache 2.0
+    dim = 384
 
 
 @EMBEDDERS.register("bge-small")
 class BgeSmall(_STBase):
     model_id = "BAAI/bge-small-en-v1.5"
     dim = 384
+    english_only = True
     # bge models want this prefix on QUERIES only; passages go in bare.
     query_prefix = "Represent this sentence for searching relevant passages: "
 
@@ -137,3 +160,4 @@ class BgeSmall(_STBase):
 class Qwen3Embedding(_STBase):
     model_id = "Qwen/Qwen3-Embedding-0.6B"
     dim = 1024
+    query_prefix = QWEN3_QUERY_PREFIX

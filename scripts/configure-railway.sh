@@ -48,7 +48,9 @@ common=(
   --set 'QUARRY_DATABASE_URL=${{Postgres.DATABASE_URL}}'
   --set 'QUARRY_REDIS_URL=${{Redis.REDIS_URL}}'
   --set 'QUARRY_DB_SCHEMA=quarry'
-  --set 'QUARRY_DEFAULT_EMBEDDER=gte-base'
+  # Only for new indexes: each index remembers its own embedder. Set and not left out, because a
+  # value already stored on Railway would win over the code's default.
+  --set 'QUARRY_DEFAULT_EMBEDDER=granite-small'
   --set 'QUARRY_STORAGE_BACKEND=postgres'
   --set 'QUARRY_LOG_LEVEL=INFO'
   --set 'QUARRY_QUEUE_VISIBILITY_TIMEOUT_S=1800'

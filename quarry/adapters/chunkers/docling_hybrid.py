@@ -27,6 +27,25 @@ def _load_native(doc: ParsedDoc):
     return DoclingDocument.model_validate_json(payload)
 
 
+def _markdown_tables():
+    """Docling's own text for chunks, with tables as compact Markdown.
+
+    By default its chunkers write a table as "row, column = value." for every cell. That repeats the
+    row and column names so often that a chunk holds about five rows, cuts tables in the middle of a
+    row, and is hard to read for the model that answers. On report pages it cost 0.03 nDCG@10.
+    """
+    from docling_core.transforms.chunker.hierarchical_chunker import ChunkingDocSerializer, ChunkingSerializerProvider
+    from docling_core.transforms.serializer.markdown import MarkdownTableSerializer
+
+    class MarkdownTables(ChunkingSerializerProvider):
+        def get_serializer(self, doc):
+            serializer = ChunkingDocSerializer(doc=doc, table_serializer=MarkdownTableSerializer())
+            serializer.params = serializer.params.model_copy(update={"compact_tables": True})
+            return serializer
+
+    return MarkdownTables()
+
+
 def pack_to_target(chunks: list[RawChunk], target_words: int) -> list[RawChunk]:
     """Merge consecutive chunks up to a TARGET size, never splitting one.
 
@@ -97,7 +116,8 @@ class DoclingHybridChunker:
 
         from docling_core.transforms.chunker.hybrid_chunker import HybridChunker
         out: list[RawChunk] = []
-        for i, c in enumerate(HybridChunker(max_tokens=max_tokens).chunk(native)):
+        chunker = HybridChunker(max_tokens=max_tokens, serializer_provider=_markdown_tables())
+        for i, c in enumerate(chunker.chunk(native)):
             heading = None
             headings = getattr(getattr(c, "meta", None), "headings", None)
             if headings:
@@ -126,7 +146,7 @@ class DoclingHierarchicalChunker:
 
         from docling_core.transforms.chunker import HierarchicalChunker
         out: list[RawChunk] = []
-        for c in HierarchicalChunker().chunk(native):
+        for c in HierarchicalChunker(serializer_provider=_markdown_tables()).chunk(native):
             text = c.text.strip()
             if not text:
                 continue

@@ -1,0 +1,50 @@
+{
+ "papers": 142,
+ "failed": 0,
+ "parse_seconds": 969,
+ "chunks": 19777,
+ "scores": {
+  "open": {
+   "questions": 397,
+   "paper first": 0.98,
+   "paper in top 5": 1.0,
+   "answer words in top 5": 0.487
+  },
+  "closed": {
+   "questions": 359,
+   "paper first": 0.981,
+   "paper in top 5": 0.997,
+   "answer words in top 5": 0.482
+  },
+  "all": {
+   "questions": 756,
+   "paper first": 0.98,
+   "paper in top 5": 0.999,
+   "answer words in top 5": 0.484
+  },
+  "text": {
+   "questions": 486,
+   "paper first": 0.979,
+   "paper in top 5": 0.998,
+   "answer words in top 5": 0.527
+  },
+  "text-image": {
+   "questions": 176,
+   "paper first": 0.977,
+   "paper in top 5": 1.0,
+   "answer words in top 5": 0.409
+  },
+  "text-table": {
+   "questions": 35,
+   "paper first": 0.971,
+   "paper in top 5": 1.0,
+   "answer words in top 5": 0.414
+  },
+  "text-table-image": {
+   "questions": 59,
+   "paper first": 1.0,
+   "paper in top 5": 1.0,
+   "answer words in top 5": 0.41
+  }
+ }
+}

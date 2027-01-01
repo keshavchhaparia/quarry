@@ -1,0 +1,102 @@
+{
+ "label": "weight-0.5",
+ "index": {
+  "chunker": {
+   "name": "recursive",
+   "params": {
+    "max_tokens": 200
+   }
+  }
+ },
+ "request": {
+  "hybrid_weight": 0.5
+ },
+ "machine": {
+  "cpu": "Apple M5",
+  "cores": 10,
+  "torch_threads": 4
+ },
+ "sets": {
+  "wixqa": {
+   "kind": "help center",
+   "chunks": 16905,
+   "questions": 400,
+   "ndcg@10": 0.5771,
+   "recall@5": 0.6971,
+   "recall@10": 0.8071
+  },
+  "fiqa": {
+   "kind": "finance forum",
+   "chunks": 72332,
+   "questions": 648,
+   "ndcg@10": 0.364,
+   "recall@5": 0.3437,
+   "recall@10": 0.4598
+  },
+  "scifact": {
+   "kind": "scientific text",
+   "chunks": 8163,
+   "questions": 300,
+   "ndcg@10": 0.7526,
+   "recall@5": 0.8334,
+   "recall@10": 0.8852
+  },
+  "emanual": {
+   "kind": "product manual",
+   "chunks": 299,
+   "questions": 649,
+   "ndcg@10": 0.863,
+   "recall@5": 0.9327,
+   "recall@10": 0.9774
+  },
+  "techqa": {
+   "kind": "IT support notes",
+   "chunks": 12171,
+   "questions": 814,
+   "ndcg@10": 0.6471,
+   "recall@5": 0.7123,
+   "recall@10": 0.7845
+  },
+  "tatqa": {
+   "kind": "tables",
+   "chunks": 12940,
+   "questions": 992,
+   "ndcg@10": 0.3017,
+   "recall@5": 0.3249,
+   "recall@10": 0.385
+  },
+  "cosqa": {
+   "kind": "code",
+   "chunks": 6297,
+   "questions": 500,
+   "ndcg@10": 0.5424,
+   "recall@5": 0.628,
+   "recall@10": 0.76
+  },
+  "xquad-es": {
+   "kind": "Spanish",
+   "chunks": 273,
+   "questions": 595,
+   "ndcg@10": 0.882,
+   "recall@5": 0.9529,
+   "recall@10": 0.9664
+  }
+ },
+ "average": {
+  "ndcg@10": [
+   0.6162,
+   0.606,
+   0.6262
+  ],
+  "recall@5": [
+   0.6781,
+   0.6666,
+   0.6894
+  ],
+  "recall@10": [
+   0.7532,
+   0.7427,
+   0.7637
+  ]
+ }
+}

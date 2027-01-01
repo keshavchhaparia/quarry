@@ -177,3 +177,7 @@ def document_key(collection_id: str, doc_id: str, filename: str) -> str:
 
 def parsed_key(collection_id: str, doc_id: str, parser: str) -> str:
     return f"collections/{collection_id}/documents/{doc_id}/parsed.{parser}.json"
+
+
+def figure_key(collection_id: str, doc_id: str, n: int) -> str:
+    return f"collections/{collection_id}/documents/{doc_id}/figures/{n}.png"

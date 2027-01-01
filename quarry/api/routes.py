@@ -5,28 +5,22 @@ import json
 import re
 import uuid
 
-import numpy as np
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
 
 from ..adapters.base import CHUNKERS, EMBEDDERS, PARSERS
 from ..config import settings
 from ..db import conn
 from ..ingest import queue
-from ..ingest.pipeline import config_hash
-from ..retrieval import embedder_pool, query as qmod
+from ..ingest.pipeline import PIPELINE_VERSION, config_hash
+from ..retrieval.search import search
 from ..schemas import (
     CollectionCreate, CollectionOut, DocumentOut, HitOut, IndexCreate, IndexOut, JobOut,
     RetrieveRequest, RetrieveResponse,
 )
-from ..storage.objects import document_key, sha256, store
+from ..storage.objects import document_key, figure_key, sha256, store
 from .deps import require_token
 
 router = APIRouter(dependencies=[Depends(require_token)])
-
-# Row count past which the "no ANN index" decision stops being obviously right.
-# Measured at 768 dimensions: ~1.2 ms at 10k rows, ~13.8 ms at 100k, ~161 ms at 1M.
-ANN_REVIEW_CHUNKS = 100_000
-
 
 def _slug(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")[:200] or "kb"
@@ -100,9 +94,13 @@ async def upload_documents(collection_id: str, files: list[UploadFile] = File(..
                         (collection_id, digest))
             existing = cur.fetchone()
 
-        if existing:      # same bytes already here — do not re-store or re-parse
+        if existing:      # same bytes already here: not stored again, and parsed again only for a newer parser
+            outdated = (existing["parse_status"] == "ready"
+                        and existing["meta"].get("pipeline_version") != PIPELINE_VERSION)
+            job_id = (queue.enqueue("parse_document", {"document_id": str(existing["id"])}, collection_id)
+                      if outdated else None)
             out.append(DocumentOut(**{**existing, "id": str(existing["id"]),
-                                      "collection_id": str(existing["collection_id"])}))
+                                      "collection_id": str(existing["collection_id"]), "job_id": job_id}))
             continue
 
         store().put(key, data)
@@ -129,6 +127,19 @@ def list_documents(collection_id: str):
         rows = cur.fetchall()
     return [DocumentOut(**{**r, "id": str(r["id"]), "collection_id": str(r["collection_id"])})
             for r in rows]
+
+
+@router.get("/documents/{document_id}/figures/{n}", response_class=Response,
+            responses={200: {"content": {"image/png": {}}}})
+def get_figure(document_id: uuid.UUID, n: int):
+    """An image from a document. Hits link here from `meta.figures[].url`."""
+    with conn() as c, c.cursor() as cur:
+        cur.execute("SELECT collection_id FROM documents WHERE id=%s", (document_id,))
+        row = cur.fetchone()
+    key = row and figure_key(str(row["collection_id"]), str(document_id), n)
+    if key is None or not store().exists(key):
+        raise HTTPException(404, "figure not found")
+    return Response(store().get(key), media_type="image/png")
 
 
 # ------------------------------------------------------------------------- indexes
@@ -246,34 +257,19 @@ async def retrieve(body: RetrieveRequest):
     if idx["status"] != "ready":
         raise HTTPException(409, f"index is '{idx['status']}', not ready")
 
-    rcfg = (idx["config"] or {}).get("retrieval", {})
-    pool = embedder_pool.pool_for(idx["embedder_name"])
-
-    import time
-    t0 = time.perf_counter()
-    qvec = await pool.encode_one(body.query)
-    embed_ms = (time.perf_counter() - t0) * 1000
-
-    hits, query_ms = qmod.retrieve(
-        index_id=str(idx["id"]),
-        embedding_dim=idx["embedding_dim"],
-        query_text=body.query,
-        query_vector=np.asarray(qvec),
-        k=qmod.clamp_k(body.k, rcfg.get("k")),
-        hybrid_weight=(body.hybrid_weight if body.hybrid_weight is not None
-                       else rcfg.get("hybrid_weight", qmod.DEFAULT_HYBRID_WEIGHT)),
-        candidates=body.candidates or rcfg.get("candidates", qmod.DEFAULT_CANDIDATES),
-        expand_parents=(body.expand_parents if body.expand_parents is not None
-                        else rcfg.get("expand_parents", True)),
-        mmr_lambda=(body.mmr_lambda if body.mmr_lambda is not None
-                    else rcfg.get("mmr_lambda", 1.0)),
-        metadata_filter=body.metadata_filter,
-    )
+    found = await search(
+        idx, body.query, k=body.k, metadata_filter=body.metadata_filter,
+        hybrid_weight=body.hybrid_weight, candidates=body.candidates or None,
+        expand_parents=body.expand_parents, mmr_lambda=body.mmr_lambda, rerank=body.rerank,
+        correct_spelling=body.correct_spelling, split_questions=body.split_questions)
+    timings = found.timings
+    timings["total"] = sum(timings.values())
     return RetrieveResponse(
         index_id=str(idx["id"]),
-        hits=[HitOut(**h.__dict__) for h in hits],
-        timings_ms={"embed": round(embed_ms, 2), "query": round(query_ms, 2),
-                    "total": round(embed_ms + query_ms, 2)},
+        hits=[HitOut(**h.__dict__) for h in found.hits],
+        corrected_query=found.question if found.question != body.query else None,
+        questions=found.parts or None,
+        timings_ms={stage: round(ms, 2) for stage, ms in timings.items()},
     )
 
 
@@ -324,11 +320,12 @@ def quality_report(collection_id: str):
         scope_index = row["idx"] if row else None
         if scope_index:
             cur.execute(
-                "SELECT count(*) AS n, count(DISTINCT md5(content)) AS distinct_content "
-                "FROM chunks WHERE index_id=%s", (scope_index,))
+                "SELECT count(*) AS n, count(DISTINCT md5(content)) AS distinct_content, "
+                "(SELECT ann_index FROM indexes WHERE id=%s) AS ann_index "
+                "FROM chunks WHERE index_id=%s", (scope_index, scope_index))
             dup = cur.fetchone()
         else:
-            dup = {"n": 0, "distinct_content": 0}
+            dup = {"n": 0, "distinct_content": 0, "ann_index": False}
 
     empty = [d["filename"] for d in docs if d["parse_status"] == "ready" and d["parsed_chars"] < 500]
     failed = [{"filename": d["filename"], "error": d["parse_error"]}
@@ -336,16 +333,13 @@ def quality_report(collection_id: str):
     total_bytes = sum(d["byte_size"] for d in docs) or 1
     total_chars = sum(d["parsed_chars"] for d in docs)
     n, distinct = (dup["n"] or 0), (dup["distinct_content"] or 0)
-    # We deliberately run NO ANN index, because every query filters to one index and an
-    # exact scan over ~100-500 rows beats approximate search while avoiding the
-    # filtered-ANN degradation that bites multi-tenant systems. That is a decision about a
-    # ROW COUNT, and nothing was watching the row count -- we would have discovered we
-    # crossed the line by getting slow. Measured at 768 dimensions: 10k rows scan in
-    # ~1.2 ms, 100k in ~13.8 ms, 1M in ~161 ms.
+    # Large indexes get an ANN index when they are built (ingest/ann.py). One built before that
+    # existed, or whose ANN build failed, is still correct but slow, and only the row count shows it.
+    ann_threshold = settings().ann_min_chunks
     ann_note = None
-    if n >= ANN_REVIEW_CHUNKS:
-        ann_note = (f"{n:,} chunks in one index — past ~{ANN_REVIEW_CHUNKS:,} an exact "
-                    f"scan costs tens of ms. Revisit the no-ANN decision (see stage 5).")
+    if n >= ann_threshold and not dup["ann_index"]:
+        ann_note = (f"{n:,} chunks and no ANN index, so every question scans them all. "
+                    "Rebuild the index to add one.")
 
     return {
         "scored_index_id": str(scope_index) if scope_index else None,
@@ -357,7 +351,7 @@ def quality_report(collection_id: str):
         "failed_sources": failed,
         "duplicate_chunk_ratio": round(1 - (distinct / n), 4) if n else 0.0,
         "chunks_in_scored_index": n,
-        "ann_review_threshold": ANN_REVIEW_CHUNKS,
+        "ann_review_threshold": ann_threshold,
         "warnings": (
             ([f"{len(empty)} source(s) yielded under 500 characters"] if empty else [])
             + ([f"{len(failed)} source(s) failed to parse"] if failed else [])

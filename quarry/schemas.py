@@ -6,6 +6,9 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from .config import settings
+from .retrieval.query import DEFAULT_HYBRID_WEIGHT
+
 
 class CollectionCreate(BaseModel):
     name: str = Field(min_length=1, max_length=200)
@@ -45,12 +48,14 @@ class IndexConfig(BaseModel):
     chunker: dict = Field(
         default_factory=lambda: {"name": "docling_hybrid", "params": {"max_tokens": 160}})
     enrich: dict = Field(default_factory=lambda: {"parent_child": False, "contextual": False})
-    embedder: dict = Field(default_factory=lambda: {"name": "gte-base"})
-    # hybrid_weight is per-index, NOT global: equal-weight RRF measured 11-18% WORSE
-    # than dense-only on FiQA. The right value depends on the corpus.
+    # by_language: documents that are not in English get the multilingual model (ingest/language.py).
+    # A request that names an embedder replaces all of this, so a named model is always the one used.
+    embedder: dict = Field(default_factory=lambda: {"name": settings().default_embedder, "by_language": True})
+    # hybrid_weight: how much keywords count (retrieval/query.py). The default held up on every
+    # kind of data in experiments/benchmark; 0 turns keywords off.
     retrieval: dict = Field(
-        default_factory=lambda: {"hybrid_weight": 0.25, "k": 4, "candidates": 30,
-                                 "expand_parents": True})
+        default_factory=lambda: {"hybrid_weight": DEFAULT_HYBRID_WEIGHT, "k": 4,
+                                 "candidates": 30, "expand_parents": True})
 
 
 class IndexCreate(BaseModel):
@@ -90,6 +95,9 @@ class RetrieveRequest(BaseModel):
     # ever honoured.
     mmr_lambda: float | None = Field(None, ge=0.0, le=1.0)
     metadata_filter: dict[str, Any] | None = None
+    rerank: bool | None = Field(None, description="Reorder with the cross-encoder: more accurate, slower")
+    correct_spelling: bool | None = Field(None, description="Correct typos to words the documents use. On by default")
+    split_questions: bool | None = Field(None, description="Also search each question of a message that holds several. On by default")
 
 
 class HitOut(BaseModel):
@@ -102,11 +110,15 @@ class HitOut(BaseModel):
     keyword_rank: int | None
     meta: dict
     similarity: float | None = None
+    rerank_score: float | None = None
 
 
 class RetrieveResponse(BaseModel):
     index_id: str
     hits: list[HitOut]
+    corrected_query: str | None = Field(None, description="The question as searched, when typos were corrected")
+    questions: list[str] | None = Field(None, description="The questions searched one by one, when the message held several. "
+                                        "The hits then alternate between them, so they are not in order of score")
     timings_ms: dict[str, float]
 
 

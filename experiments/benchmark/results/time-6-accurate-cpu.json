@@ -1,0 +1,254 @@
+{
+ "label": "time-6-accurate-cpu",
+ "index": {
+  "chunker": {
+   "name": "recursive",
+   "params": {
+    "max_tokens": 200
+   }
+  }
+ },
+ "request": {
+  "rerank": true
+ },
+ "machine": {
+  "cpu": "Apple M5",
+  "cores": 10,
+  "torch_threads": 4
+ },
+ "sets": {
+  "wixqa": {
+   "kind": "help center",
+   "chunks": 16905,
+   "questions": 40,
+   "ndcg@10": 0.6826,
+   "recall@5": 0.725,
+   "recall@10": 0.8625,
+   "timings_ms": {
+    "embed": {
+     "p50": 8.9,
+     "p95": 12.0
+    },
+    "query": {
+     "p50": 24.2,
+     "p95": 26.9
+    },
+    "rerank": {
+     "p50": 312.4,
+     "p95": 353.5
+    },
+    "total": {
+     "p50": 344.5,
+     "p95": 387.9
+    }
+   },
+   "load_average": 3.0
+  },
+  "fiqa": {
+   "kind": "finance forum",
+   "chunks": 72332,
+   "questions": 40,
+   "ndcg@10": 0.3213,
+   "recall@5": 0.3488,
+   "recall@10": 0.3737,
+   "timings_ms": {
+    "embed": {
+     "p50": 8.8,
+     "p95": 9.2
+    },
+    "query": {
+     "p50": 15.7,
+     "p95": 18.5
+    },
+    "rerank": {
+     "p50": 265.0,
+     "p95": 300.5
+    },
+    "total": {
+     "p50": 290.1,
+     "p95": 326.1
+    }
+   },
+   "load_average": 3.3
+  },
+  "scifact": {
+   "kind": "scientific text",
+   "chunks": 8163,
+   "questions": 40,
+   "ndcg@10": 0.72,
+   "recall@5": 0.7458,
+   "recall@10": 0.8167,
+   "timings_ms": {
+    "embed": {
+     "p50": 9.1,
+     "p95": 11.4
+    },
+    "query": {
+     "p50": 15.9,
+     "p95": 18.3
+    },
+    "rerank": {
+     "p50": 395.9,
+     "p95": 472.6
+    },
+    "total": {
+     "p50": 421.5,
+     "p95": 500.4
+    }
+   },
+   "load_average": 3.7
+  },
+  "emanual": {
+   "kind": "product manual",
+   "chunks": 299,
+   "questions": 40,
+   "ndcg@10": 0.8528,
+   "recall@5": 0.9167,
+   "recall@10": 0.9375,
+   "timings_ms": {
+    "embed": {
+     "p50": 8.6,
+     "p95": 9.1
+    },
+    "query": {
+     "p50": 5.6,
+     "p95": 6.1
+    },
+    "rerank": {
+     "p50": 243.7,
+     "p95": 269.6
+    },
+    "total": {
+     "p50": 257.8,
+     "p95": 283.5
+    }
+   },
+   "load_average": 3.1
+  },
+  "techqa": {
+   "kind": "IT support notes",
+   "chunks": 12171,
+   "questions": 40,
+   "ndcg@10": 0.8102,
+   "recall@5": 0.8625,
+   "recall@10": 0.9375,
+   "timings_ms": {
+    "embed": {
+     "p50": 12.9,
+     "p95": 36.3
+    },
+    "query": {
+     "p50": 23.4,
+     "p95": 30.5
+    },
+    "rerank": {
+     "p50": 622.2,
+     "p95": 628.7
+    },
+    "total": {
+     "p50": 660.1,
+     "p95": 694.5
+    }
+   },
+   "load_average": 3.5
+  },
+  "tatqa": {
+   "kind": "tables",
+   "chunks": 12940,
+   "questions": 40,
+   "ndcg@10": 0.4485,
+   "recall@5": 0.5125,
+   "recall@10": 0.5375,
+   "timings_ms": {
+    "embed": {
+     "p50": 8.8,
+     "p95": 9.3
+    },
+    "query": {
+     "p50": 21.8,
+     "p95": 23.4
+    },
+    "rerank": {
+     "p50": 230.9,
+     "p95": 464.2
+    },
+    "total": {
+     "p50": 261.4,
+     "p95": 495.4
+    }
+   },
+   "load_average": 3.9
+  },
+  "cosqa": {
+   "kind": "code",
+   "chunks": 6297,
+   "questions": 40,
+   "ndcg@10": 0.6428,
+   "recall@5": 0.85,
+   "recall@10": 0.95,
+   "timings_ms": {
+    "embed": {
+     "p50": 8.4,
+     "p95": 8.7
+    },
+    "query": {
+     "p50": 13.0,
+     "p95": 14.4
+    },
+    "rerank": {
+     "p50": 176.2,
+     "p95": 401.2
+    },
+    "total": {
+     "p50": 196.4,
+     "p95": 422.9
+    }
+   },
+   "load_average": 3.9
+  },
+  "xquad-es": {
+   "kind": "Spanish",
+   "chunks": 273,
+   "questions": 40,
+   "ndcg@10": 0.9562,
+   "recall@5": 0.975,
+   "recall@10": 1.0,
+   "timings_ms": {
+    "embed": {
+     "p50": 9.2,
+     "p95": 11.5
+    },
+    "query": {
+     "p50": 5.9,
+     "p95": 7.8
+    },
+    "rerank": {
+     "p50": 399.1,
+     "p95": 441.5
+    },
+    "total": {
+     "p50": 412.7,
+     "p95": 456.1
+    }
+   },
+   "load_average": 4.1
+  }
+ },
+ "average": {
+  "ndcg@10": [
+   0.6793,
+   0.6442,
+   0.7156
+  ],
+  "recall@5": [
+   0.742,
+   0.7029,
+   0.7808
+  ],
+  "recall@10": [
+   0.8019,
+   0.7682,
+   0.8347
+  ]
+ }
+}

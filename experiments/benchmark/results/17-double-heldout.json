@@ -1,0 +1,56 @@
+{
+ "named-finqa": {
+  "whole": {
+   "first, top 5": 0.583,
+   "second, top 5": 0.467,
+   "both, top 3": 0.117,
+   "both, top 5": 0.258,
+   "both, top 10": 0.458,
+   "split": 0.0
+  },
+  "split": {
+   "first, top 5": 0.667,
+   "second, top 5": 0.525,
+   "both, top 3": 0.242,
+   "both, top 5": 0.367,
+   "both, top 10": 0.55,
+   "split": 0.875
+  }
+ },
+ "2wikimqa": {
+  "whole": {
+   "first, top 5": 0.975,
+   "second, top 5": 0.825,
+   "both, top 3": 0.592,
+   "both, top 5": 0.8,
+   "both, top 10": 0.917,
+   "split": 0.0
+  },
+  "split": {
+   "first, top 5": 1.0,
+   "second, top 5": 0.958,
+   "both, top 3": 0.933,
+   "both, top 5": 0.958,
+   "both, top 10": 0.967,
+   "split": 0.942
+  }
+ },
+ "named-convfinqa": {
+  "whole": {
+   "first, top 5": 0.675,
+   "second, top 5": 0.45,
+   "both, top 3": 0.15,
+   "both, top 5": 0.258,
+   "both, top 10": 0.483,
+   "split": 0.0
+  },
+  "split": {
+   "first, top 5": 0.717,
+   "second, top 5": 0.525,
+   "both, top 3": 0.267,
+   "both, top 5": 0.367,
+   "both, top 10": 0.642,
+   "split": 0.808
+  }
+ }
+}

@@ -1,0 +1,937 @@
+{
+ "baseline": {
+  "wixqa": 0.6233,
+  "fiqa": 0.3917,
+  "scifact": 0.7653,
+  "emanual": 0.8588,
+  "techqa": 0.6893,
+  "tatqa": 0.307,
+  "cosqa": 0.6152,
+  "xquad-es": 0.9041
+ },
+ "modernbert + joint pairs 0.5": {
+  "gain": [
+   0.0235,
+   0.0193,
+   0.0278
+  ],
+  "sets": {
+   "wixqa": 0.0202,
+   "fiqa": 0.0254,
+   "scifact": 0.0008,
+   "emanual": 0.0257,
+   "techqa": 0.0087,
+   "tatqa": 0.0477,
+   "cosqa": 0.0205,
+   "xquad-es": 0.0392
+  }
+ },
+ "two models: modernbert": {
+  "gain": [
+   0.0193,
+   0.0152,
+   0.0234
+  ],
+  "sets": {
+   "wixqa": 0.0191,
+   "fiqa": 0.0205,
+   "scifact": -0.0045,
+   "emanual": 0.0227,
+   "techqa": 0.011,
+   "tatqa": 0.0404,
+   "cosqa": 0.0125,
+   "xquad-es": 0.0326
+  }
+ },
+ "pairs in candidates 0.5, k1=1.2 b=0.5": {
+  "gain": [
+   0.0164,
+   0.0135,
+   0.0193
+  ],
+  "sets": {
+   "wixqa": -0.0056,
+   "scifact": 0.0081,
+   "emanual": 0.0176,
+   "techqa": 0.0091,
+   "tatqa": 0.0739,
+   "cosqa": -0.0014,
+   "xquad-es": 0.0131
+  }
+ },
+ "gte-base + joint pairs 0.5": {
+  "gain": [
+   0.0152,
+   0.011,
+   0.0195
+  ],
+  "sets": {
+   "wixqa": 0.0053,
+   "fiqa": 0.0215,
+   "scifact": 0.0103,
+   "emanual": 0.0261,
+   "techqa": -0.0009,
+   "tatqa": 0.0249,
+   "cosqa": 0.0101,
+   "xquad-es": 0.0244
+  }
+ },
+ "pairs in candidates 0.25, of found, k1=1.2 b=0.5": {
+  "gain": [
+   0.0149,
+   0.0118,
+   0.018
+  ],
+  "sets": {
+   "wixqa": -0.0049,
+   "scifact": 0.0052,
+   "emanual": 0.0168,
+   "techqa": 0.0097,
+   "tatqa": 0.0624,
+   "cosqa": -0.0009,
+   "xquad-es": 0.0159
+  }
+ },
+ "two models: multilingual": {
+  "gain": [
+   0.0136,
+   0.0093,
+   0.0181
+  ],
+  "sets": {
+   "wixqa": 0.005,
+   "scifact": -0.0156,
+   "emanual": 0.0084,
+   "techqa": 0.0143,
+   "tatqa": 0.0138,
+   "cosqa": 0.0147,
+   "xquad-es": 0.0549
+  }
+ },
+ "pairs added 0.5, k1=0.9 b=0.4": {
+  "gain": [
+   0.013,
+   0.0096,
+   0.0165
+  ],
+  "sets": {
+   "wixqa": -0.0062,
+   "fiqa": -0.0096,
+   "scifact": -0.0011,
+   "emanual": 0.0155,
+   "techqa": 0.01,
+   "tatqa": 0.0821,
+   "cosqa": -0.0134,
+   "xquad-es": 0.0271
+  }
+ },
+ "pairs in candidates 0.25, of found": {
+  "gain": [
+   0.0118,
+   0.0092,
+   0.0143
+  ],
+  "sets": {
+   "wixqa": -0.0003,
+   "scifact": 0.0054,
+   "emanual": 0.0097,
+   "techqa": 0.0078,
+   "tatqa": 0.0437,
+   "cosqa": 0.0038,
+   "xquad-es": 0.012
+  }
+ },
+ "pairs added 0.5, k1=1.2 b=0.5": {
+  "gain": [
+   0.0117,
+   0.0084,
+   0.0149
+  ],
+  "sets": {
+   "wixqa": -0.0033,
+   "fiqa": -0.0086,
+   "scifact": 0.0013,
+   "emanual": 0.0136,
+   "techqa": 0.0077,
+   "tatqa": 0.069,
+   "cosqa": -0.0111,
+   "xquad-es": 0.0249
+  }
+ },
+ "pairs in candidates 0.5": {
+  "gain": [
+   0.0112,
+   0.0089,
+   0.0135
+  ],
+  "sets": {
+   "wixqa": 0.0014,
+   "fiqa": -0.0073,
+   "scifact": 0.0071,
+   "emanual": 0.0107,
+   "techqa": 0.0089,
+   "tatqa": 0.0556,
+   "cosqa": 0.0023,
+   "xquad-es": 0.0108
+  }
+ },
+ "two models: gte-base": {
+  "gain": [
+   0.0104,
+   0.0065,
+   0.0145
+  ],
+  "sets": {
+   "wixqa": 0.0016,
+   "fiqa": 0.0161,
+   "scifact": 0.002,
+   "emanual": 0.019,
+   "techqa": 0.0052,
+   "tatqa": 0.0175,
+   "cosqa": 0.002,
+   "xquad-es": 0.0199
+  }
+ },
+ "pairs added 0.25, k1=1.2 b=0.5": {
+  "gain": [
+   0.0104,
+   0.0079,
+   0.013
+  ],
+  "sets": {
+   "wixqa": -0.0032,
+   "fiqa": -0.0057,
+   "scifact": 0.0049,
+   "emanual": 0.0143,
+   "techqa": 0.0078,
+   "tatqa": 0.051,
+   "cosqa": -0.0002,
+   "xquad-es": 0.0147
+  }
+ },
+ "word pairs +0.5": {
+  "gain": [
+   0.009,
+   0.0063,
+   0.0116
+  ],
+  "sets": {
+   "wixqa": -0.005,
+   "fiqa": -0.0029,
+   "scifact": 0.0087,
+   "emanual": 0.0064,
+   "techqa": 0.009,
+   "tatqa": 0.0315,
+   "cosqa": 0.0008,
+   "xquad-es": 0.0233
+  }
+ },
+ "pairs in candidates 0.25": {
+  "gain": [
+   0.0086,
+   0.0068,
+   0.0104
+  ],
+  "sets": {
+   "wixqa": -0.0022,
+   "scifact": 0.005,
+   "emanual": 0.008,
+   "techqa": 0.0062,
+   "tatqa": 0.0335,
+   "cosqa": 0.0023,
+   "xquad-es": 0.0076
+  }
+ },
+ "joint pairs 0.5, k1=0.9 b=0.4": {
+  "gain": [
+   0.0083,
+   0.0057,
+   0.0109
+  ],
+  "sets": {
+   "wixqa": -0.0067,
+   "fiqa": 0.0034,
+   "scifact": 0.006,
+   "emanual": 0.0126,
+   "techqa": 0.003,
+   "tatqa": 0.0426,
+   "cosqa": -0.0009,
+   "xquad-es": 0.0065
+  }
+ },
+ "pairs added 0.5, k1=1.5 b=0.75": {
+  "gain": [
+   0.0081,
+   0.005,
+   0.0111
+  ],
+  "sets": {
+   "wixqa": -0.0022,
+   "fiqa": -0.0082,
+   "scifact": 0.002,
+   "emanual": 0.0051,
+   "techqa": 0.0084,
+   "tatqa": 0.0449,
+   "cosqa": -0.0089,
+   "xquad-es": 0.0236
+  }
+ },
+ "joint pairs 0.5, k1=1.2 b=0.5": {
+  "gain": [
+   0.0075,
+   0.0051,
+   0.0099
+  ],
+  "sets": {
+   "wixqa": 0.0004,
+   "fiqa": 0.0026,
+   "scifact": 0.0062,
+   "emanual": 0.0094,
+   "techqa": 0.0017,
+   "tatqa": 0.0332,
+   "cosqa": 0.0019,
+   "xquad-es": 0.0046
+  }
+ },
+ "two models: bge-small": {
+  "gain": [
+   0.0074,
+   0.0034,
+   0.0114
+  ],
+  "sets": {
+   "wixqa": -0.0052,
+   "fiqa": 0.0188,
+   "scifact": -0.0018,
+   "emanual": 0.0134,
+   "techqa": -0.002,
+   "tatqa": 0.0217,
+   "cosqa": 0.0041,
+   "xquad-es": 0.01
+  }
+ },
+ "joint pairs 0.5, keywords x1.25": {
+  "gain": [
+   0.0065,
+   0.0039,
+   0.0091
+  ],
+  "sets": {
+   "wixqa": 0.0005,
+   "fiqa": -0.0036,
+   "scifact": 0.0029,
+   "emanual": 0.0042,
+   "techqa": 0.0054,
+   "tatqa": 0.029,
+   "cosqa": -0.0003,
+   "xquad-es": 0.014
+  }
+ },
+ "word pairs +0.25": {
+  "gain": [
+   0.0057,
+   0.0038,
+   0.0076
+  ],
+  "sets": {
+   "wixqa": -0.0007,
+   "fiqa": -0.0015,
+   "scifact": 0.0038,
+   "emanual": 0.0059,
+   "techqa": 0.0051,
+   "tatqa": 0.0198,
+   "cosqa": 0.0019,
+   "xquad-es": 0.0112
+  }
+ },
+ "modernbert instead": {
+  "gain": [
+   0.005,
+   -0.0012,
+   0.0111
+  ],
+  "sets": {
+   "wixqa": -0.0103,
+   "fiqa": -0.0003,
+   "scifact": -0.0447,
+   "emanual": 0.0214,
+   "techqa": -0.0242,
+   "tatqa": 0.0744,
+   "cosqa": -0.0163,
+   "xquad-es": 0.0399
+  }
+ },
+ "bm25 k1=0.9 b=0.4": {
+  "gain": [
+   0.0045,
+   0.0023,
+   0.0066
+  ],
+  "sets": {
+   "wixqa": -0.0072,
+   "fiqa": -0.0022,
+   "scifact": 0.0021,
+   "emanual": 0.011,
+   "techqa": 0.0048,
+   "tatqa": 0.0307,
+   "cosqa": -0.0064,
+   "xquad-es": 0.0032
+  }
+ },
+ "word pieces +0.5": {
+  "gain": [
+   0.0045,
+   0.0021,
+   0.0071
+  ],
+  "sets": {
+   "wixqa": -0.0073,
+   "fiqa": -0.0165,
+   "scifact": 0.0044,
+   "emanual": 0.0078,
+   "techqa": 0.0066,
+   "tatqa": 0.0294,
+   "cosqa": -0.0131,
+   "xquad-es": 0.0251
+  }
+ },
+ "bm25 k1=1.2 b=0.5": {
+  "gain": [
+   0.004,
+   0.0023,
+   0.0057
+  ],
+  "sets": {
+   "wixqa": -0.0022,
+   "fiqa": -0.0018,
+   "scifact": 0.0013,
+   "emanual": 0.0094,
+   "techqa": 0.0044,
+   "tatqa": 0.0227,
+   "cosqa": -0.0031,
+   "xquad-es": 0.0015
+  }
+ },
+ "joint pairs 0.5": {
+  "gain": [
+   0.0038,
+   0.0014,
+   0.0062
+  ],
+  "sets": {
+   "wixqa": -0.0034,
+   "fiqa": 0.0049,
+   "scifact": 0.0057,
+   "emanual": -0.0005,
+   "techqa": 0.0026,
+   "tatqa": 0.0142,
+   "cosqa": 0.0047,
+   "xquad-es": 0.0021
+  }
+ },
+ "word pieces +0.25": {
+  "gain": [
+   0.0034,
+   0.0017,
+   0.0052
+  ],
+  "sets": {
+   "wixqa": 0.0039,
+   "fiqa": -0.0082,
+   "scifact": 0.0032,
+   "emanual": 0.0026,
+   "techqa": 0.0031,
+   "tatqa": 0.0166,
+   "cosqa": -0.0072,
+   "xquad-es": 0.0135
+  }
+ },
+ "joint pairs 0.25": {
+  "gain": [
+   0.0033,
+   0.0015,
+   0.0052
+  ],
+  "sets": {
+   "wixqa": 0.0001,
+   "fiqa": 0.0054,
+   "scifact": 0.0042,
+   "emanual": -0.0002,
+   "techqa": 0.0007,
+   "tatqa": 0.0108,
+   "cosqa": 0.0036,
+   "xquad-es": 0.0019
+  }
+ },
+ "chunks of 200 and 400": {
+  "gain": [
+   0.0032,
+   0.0005,
+   0.0058
+  ],
+  "sets": {
+   "wixqa": 0.001,
+   "scifact": -0.0023,
+   "emanual": 0.0029,
+   "techqa": 0.0184,
+   "tatqa": 0.0002,
+   "cosqa": -0.0,
+   "xquad-es": 0.002
+  }
+ },
+ "joint pairs 1": {
+  "gain": [
+   0.0028,
+   -0.0002,
+   0.0059
+  ],
+  "sets": {
+   "wixqa": -0.0073,
+   "fiqa": 0.0011,
+   "scifact": 0.001,
+   "emanual": 0.0015,
+   "techqa": 0.0009,
+   "tatqa": 0.0167,
+   "cosqa": 0.0055,
+   "xquad-es": 0.0034
+  }
+ },
+ "chunks of 200 and 100": {
+  "gain": [
+   0.0028,
+   0.0003,
+   0.0054
+  ],
+  "sets": {
+   "wixqa": 0.0022,
+   "scifact": 0.0026,
+   "emanual": 0.0032,
+   "techqa": 0.0004,
+   "tatqa": 0.0024,
+   "cosqa": -0.0001,
+   "xquad-es": 0.0091
+  }
+ },
+ "keywords x1.5": {
+  "gain": [
+   0.0019,
+   -0.0005,
+   0.0043
+  ],
+  "sets": {
+   "wixqa": -0.0041,
+   "fiqa": -0.0172,
+   "scifact": -0.0035,
+   "emanual": 0.0048,
+   "techqa": 0.0048,
+   "tatqa": 0.0241,
+   "cosqa": -0.018,
+   "xquad-es": 0.024
+  }
+ },
+ "chunks of 400": {
+  "gain": [
+   0.0012,
+   -0.0022,
+   0.0047
+  ],
+  "sets": {
+   "wixqa": -0.0081,
+   "scifact": -0.0039,
+   "emanual": -0.0014,
+   "techqa": 0.0223,
+   "tatqa": 0.0001,
+   "cosqa": 0.0003,
+   "xquad-es": -0.0006
+  }
+ },
+ "document keywords 0.6": {
+  "gain": [
+   0.0005,
+   -0.0013,
+   0.0023
+  ],
+  "sets": {
+   "wixqa": -0.0055,
+   "fiqa": -0.0006,
+   "scifact": -0.001,
+   "emanual": 0.0031,
+   "techqa": 0.0092,
+   "tatqa": 0.0004,
+   "cosqa": 0.0,
+   "xquad-es": -0.0017
+  }
+ },
+ "deeper scale 100": {
+  "gain": [
+   0.0004,
+   -0.0022,
+   0.0031
+  ],
+  "sets": {
+   "wixqa": -0.0005,
+   "fiqa": 0.0069,
+   "scifact": -0.0073,
+   "emanual": 0.0039,
+   "techqa": -0.0005,
+   "tatqa": -0.0141,
+   "cosqa": 0.0051,
+   "xquad-es": 0.01
+  }
+ },
+ "both scores, scale 100": {
+  "gain": [
+   0.0002,
+   -0.0025,
+   0.0029
+  ],
+  "sets": {
+   "wixqa": -0.0005,
+   "fiqa": 0.0069,
+   "scifact": -0.0073,
+   "emanual": 0.0041,
+   "techqa": -0.0005,
+   "tatqa": -0.0151,
+   "cosqa": 0.0051,
+   "xquad-es": 0.009
+  }
+ },
+ "document keywords 0.3": {
+  "gain": [
+   0.0001,
+   -0.0012,
+   0.0014
+  ],
+  "sets": {
+   "wixqa": -0.0016,
+   "fiqa": -0.0007,
+   "scifact": -0.0003,
+   "emanual": 0.0008,
+   "techqa": 0.0051,
+   "tatqa": 0.0003,
+   "cosqa": 0.0,
+   "xquad-es": -0.0028
+  }
+ },
+ "centred 0.5": {
+  "gain": [
+   -0.0006,
+   -0.0021,
+   0.0008
+  ],
+  "sets": {
+   "wixqa": -0.0086,
+   "fiqa": -0.0002,
+   "scifact": -0.0021,
+   "emanual": -0.0046,
+   "techqa": 0.0032,
+   "tatqa": 0.0017,
+   "cosqa": 0.0016,
+   "xquad-es": 0.0038
+  }
+ },
+ "expanded 3 chunks 0.3": {
+  "gain": [
+   -0.0009,
+   -0.0035,
+   0.0017
+  ],
+  "sets": {
+   "wixqa": -0.0027,
+   "fiqa": -0.0165,
+   "scifact": -0.0023,
+   "emanual": 0.0022,
+   "techqa": 0.0011,
+   "tatqa": 0.0102,
+   "cosqa": -0.0126,
+   "xquad-es": 0.0136
+  }
+ },
+ "several matches 0.1": {
+  "gain": [
+   -0.0009,
+   -0.0023,
+   0.0006
+  ],
+  "sets": {
+   "wixqa": 0.0041,
+   "fiqa": 0.0011,
+   "scifact": -0.0058,
+   "emanual": -0.0066,
+   "techqa": 0.0018,
+   "tatqa": -0.0,
+   "cosqa": 0.0,
+   "xquad-es": -0.0013
+  }
+ },
+ "document context 0.1": {
+  "gain": [
+   -0.0011,
+   -0.0022,
+   0.0001
+  ],
+  "sets": {
+   "wixqa": 0.0007,
+   "fiqa": -0.0033,
+   "scifact": -0.0011,
+   "emanual": -0.0043,
+   "techqa": -0.0007,
+   "tatqa": -0.0003,
+   "cosqa": 0.0001,
+   "xquad-es": 0.0001
+  }
+ },
+ "neighbours 0.1": {
+  "gain": [
+   -0.0019,
+   -0.0034,
+   -0.0003
+  ],
+  "sets": {
+   "wixqa": -0.0012,
+   "fiqa": -0.0058,
+   "scifact": -0.0012,
+   "emanual": -0.0038,
+   "techqa": 0.0001,
+   "tatqa": -0.0006,
+   "cosqa": 0.0002,
+   "xquad-es": -0.0027
+  }
+ },
+ "multilingual instead": {
+  "gain": [
+   -0.0024,
+   -0.0089,
+   0.0041
+  ],
+  "sets": {
+   "wixqa": -0.0236,
+   "scifact": -0.0461,
+   "emanual": 0.001,
+   "techqa": 0.0007,
+   "tatqa": 0.002,
+   "cosqa": -0.0064,
+   "xquad-es": 0.056
+  }
+ },
+ "document context 0.2": {
+  "gain": [
+   -0.0025,
+   -0.0042,
+   -0.0008
+  ],
+  "sets": {
+   "wixqa": -0.0024,
+   "fiqa": -0.0057,
+   "scifact": -0.0022,
+   "emanual": -0.0053,
+   "techqa": -0.0022,
+   "tatqa": -0.0008,
+   "cosqa": 0.0002,
+   "xquad-es": -0.0017
+  }
+ },
+ "expanded 5 chunks 0.5": {
+  "gain": [
+   -0.004,
+   -0.0069,
+   -0.001
+  ],
+  "sets": {
+   "wixqa": 0.0008,
+   "fiqa": -0.0186,
+   "scifact": -0.0058,
+   "emanual": 0.0055,
+   "techqa": -0.0052,
+   "tatqa": 0.0032,
+   "cosqa": -0.0217,
+   "xquad-es": 0.0095
+  }
+ },
+ "several matches 0.3": {
+  "gain": [
+   -0.0041,
+   -0.0065,
+   -0.0016
+  ],
+  "sets": {
+   "wixqa": 0.0075,
+   "fiqa": -0.0015,
+   "scifact": -0.011,
+   "emanual": -0.0141,
+   "techqa": -0.0069,
+   "tatqa": -0.0002,
+   "cosqa": 0.0005,
+   "xquad-es": -0.0071
+  }
+ },
+ "both scores for all": {
+  "gain": [
+   -0.0048,
+   -0.0073,
+   -0.0024
+  ],
+  "sets": {
+   "wixqa": -0.0076,
+   "fiqa": 0.0092,
+   "scifact": -0.0061,
+   "emanual": -0.0008,
+   "techqa": -0.0067,
+   "tatqa": -0.0249,
+   "cosqa": 0.0071,
+   "xquad-es": -0.009
+  }
+ },
+ "neighbours 0.25": {
+  "gain": [
+   -0.0052,
+   -0.0075,
+   -0.0029
+  ],
+  "sets": {
+   "wixqa": -0.0052,
+   "fiqa": -0.0128,
+   "scifact": -0.0051,
+   "emanual": -0.0065,
+   "techqa": -0.0066,
+   "tatqa": -0.0013,
+   "cosqa": 0.0009,
+   "xquad-es": -0.0047
+  }
+ },
+ "document context 0.4": {
+  "gain": [
+   -0.0054,
+   -0.0078,
+   -0.0029
+  ],
+  "sets": {
+   "wixqa": -0.0013,
+   "fiqa": -0.0138,
+   "scifact": -0.0064,
+   "emanual": -0.0058,
+   "techqa": -0.0095,
+   "tatqa": -0.0017,
+   "cosqa": 0.0009,
+   "xquad-es": -0.0053
+  }
+ },
+ "bm25 k1=2 b=0.9": {
+  "gain": [
+   -0.0058,
+   -0.0075,
+   -0.0042
+  ],
+  "sets": {
+   "wixqa": -0.001,
+   "fiqa": -0.0067,
+   "scifact": -0.0012,
+   "emanual": -0.0142,
+   "techqa": -0.0019,
+   "tatqa": -0.0186,
+   "cosqa": 0.0001,
+   "xquad-es": -0.0032
+  }
+ },
+ "centred 1": {
+  "gain": [
+   -0.0059,
+   -0.0089,
+   -0.003
+  ],
+  "sets": {
+   "wixqa": -0.0407,
+   "fiqa": 0.0019,
+   "scifact": -0.0088,
+   "emanual": -0.0213,
+   "techqa": 0.0049,
+   "tatqa": -0.0042,
+   "cosqa": 0.0075,
+   "xquad-es": 0.0137
+  }
+ },
+ "chunks of 100": {
+  "gain": [
+   -0.0063,
+   -0.0105,
+   -0.0021
+  ],
+  "sets": {
+   "wixqa": -0.0194,
+   "scifact": 0.0019,
+   "emanual": -0.0123,
+   "techqa": -0.0142,
+   "tatqa": 0.0011,
+   "cosqa": -0.0011,
+   "xquad-es": 0.0003
+  }
+ },
+ "gte-base instead": {
+  "gain": [
+   -0.011,
+   -0.0169,
+   -0.0049
+  ],
+  "sets": {
+   "wixqa": -0.0452,
+   "fiqa": 0.0029,
+   "scifact": -0.0107,
+   "emanual": 0.0088,
+   "techqa": -0.0334,
+   "tatqa": 0.0094,
+   "cosqa": -0.0229,
+   "xquad-es": 0.0034
+  }
+ },
+ "keywords x0.5": {
+  "gain": [
+   -0.0113,
+   -0.0142,
+   -0.0085
+  ],
+  "sets": {
+   "wixqa": -0.0083,
+   "fiqa": 0.0092,
+   "scifact": -0.012,
+   "emanual": -0.0134,
+   "techqa": -0.0116,
+   "tatqa": -0.0278,
+   "cosqa": 0.0113,
+   "xquad-es": -0.0376
+  }
+ },
+ "semantic only": {
+  "gain": [
+   -0.0318,
+   -0.0364,
+   -0.0274
+  ],
+  "sets": {
+   "wixqa": -0.0224,
+   "fiqa": 0.0058,
+   "scifact": -0.0233,
+   "emanual": -0.0551,
+   "techqa": -0.0245,
+   "tatqa": -0.0581,
+   "cosqa": 0.0171,
+   "xquad-es": -0.094
+  }
+ },
+ "keywords only": {
+  "gain": [
+   -0.0872,
+   -0.0958,
+   -0.0787
+  ],
+  "sets": {
+   "wixqa": -0.2037,
+   "fiqa": -0.1742,
+   "scifact": -0.0727,
+   "emanual": -0.0546,
+   "techqa": -0.0697,
+   "tatqa": 0.0713,
+   "cosqa": -0.2417,
+   "xquad-es": 0.0478
+  }
+ }
+}

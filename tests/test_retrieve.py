@@ -58,8 +58,8 @@ def test_retrieve_returns_hits_with_content(client):
     pool.encode_one = fake_encode_one
 
     with patch("quarry.api.routes.conn") as conn_ctx, \
-         patch("quarry.api.routes.embedder_pool.pool_for", return_value=pool), \
-         patch("quarry.api.routes.qmod.retrieve", return_value=(hits, 1.5)):
+         patch("quarry.retrieval.search.embedder_pool.pool_for", return_value=pool), \
+         patch("quarry.retrieval.search.query.retrieve", return_value=(hits, 1.5)):
         cur = MagicMock()
         cur.fetchone.return_value = idx
         conn_ctx.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value = cur
@@ -102,8 +102,8 @@ def test_retrieve_returns_similarity_and_null_for_keyword_only(client):
     pool.encode_one = fake_encode_one
 
     with patch("quarry.api.routes.conn") as conn_ctx, \
-         patch("quarry.api.routes.embedder_pool.pool_for", return_value=pool), \
-         patch("quarry.api.routes.qmod.retrieve", return_value=(hits, 1.0)):
+         patch("quarry.retrieval.search.embedder_pool.pool_for", return_value=pool), \
+         patch("quarry.retrieval.search.query.retrieve", return_value=(hits, 1.0)):
         cur = MagicMock()
         cur.fetchone.return_value = idx
         conn_ctx.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value = cur

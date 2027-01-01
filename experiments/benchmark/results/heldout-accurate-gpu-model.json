@@ -1,0 +1,86 @@
+{
+ "label": "heldout-accurate-gpu-model",
+ "index": {
+  "chunker": {
+   "name": "recursive",
+   "params": {
+    "max_tokens": 200
+   }
+  }
+ },
+ "request": {
+  "rerank": true
+ },
+ "machine": {
+  "cpu": "Apple M5",
+  "cores": 10,
+  "torch_threads": 4
+ },
+ "sets": {
+  "xquad-hi": {
+   "kind": "Hindi",
+   "chunks": 243,
+   "questions": 200,
+   "ndcg@10": 0.5842,
+   "recall@5": 0.65,
+   "recall@10": 0.78
+  },
+  "finqa": {
+   "kind": "tables",
+   "chunks": 14454,
+   "questions": 200,
+   "ndcg@10": 0.5018,
+   "recall@5": 0.6075,
+   "recall@10": 0.6267
+  },
+  "stackoverflow": {
+   "kind": "code",
+   "chunks": 28600,
+   "questions": 200,
+   "ndcg@10": 0.9236,
+   "recall@5": 0.975,
+   "recall@10": 0.98
+  },
+  "wands": {
+   "kind": "products",
+   "chunks": 89456,
+   "questions": 200,
+   "ndcg@10": 0.7694,
+   "recall@5": 0.0331,
+   "recall@10": 0.0637
+  },
+  "2wikimqa": {
+   "kind": "long documents",
+   "chunks": 11642,
+   "questions": 200,
+   "ndcg@10": 0.9963,
+   "recall@5": 1.0,
+   "recall@10": 1.0
+  },
+  "qmsum": {
+   "kind": "long documents",
+   "chunks": 11325,
+   "questions": 200,
+   "ndcg@10": 0.7408,
+   "recall@5": 0.82,
+   "recall@10": 0.86
+  }
+ },
+ "average": {
+  "ndcg@10": [
+   0.7527,
+   0.7351,
+   0.7701
+  ],
+  "recall@5": [
+   0.6809,
+   0.6624,
+   0.6986
+  ],
+  "recall@10": [
+   0.7184,
+   0.7013,
+   0.7344
+  ]
+ }
+}

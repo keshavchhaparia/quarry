@@ -1,0 +1,146 @@
+{
+ "gte-base": {
+  "ndcg@10": {
+   "wixqa": 0.5555,
+   "fiqa": 0.4014,
+   "emanual": 0.8168,
+   "scifact": 0.7442,
+   "xquad-es": 0.8213,
+   "tatqa": 0.253,
+   "techqa": 0.6197,
+   "cosqa": 0.5998
+  },
+  "cpu_ms": {
+   "p50": 20.7,
+   "p95": 29.7,
+   "threads": 4,
+   "load_average": 2.2
+  }
+ },
+ "bge-small": {
+  "ndcg@10": {
+   "wixqa": 0.5358,
+   "fiqa": 0.4014
+  },
+  "gain_over_gte-base": [
+   -0.0099,
+   -0.0247,
+   0.0051
+  ],
+  "gain_sets": [
+   "wixqa",
+   "fiqa"
+  ],
+  "cpu_ms": {
+   "p50": 8.6,
+   "p95": 11.6,
+   "threads": 4,
+   "load_average": 2.1
+  }
+ },
+ "modernbert-embed": {
+  "ndcg@10": {
+   "wixqa": 0.6035,
+   "fiqa": 0.4041,
+   "emanual": 0.8539,
+   "scifact": 0.6921,
+   "xquad-es": 0.893,
+   "tatqa": 0.3277,
+   "techqa": 0.6442,
+   "cosqa": 0.606
+  },
+  "gain_over_gte-base": [
+   0.0266,
+   0.0196,
+   0.0339
+  ],
+  "gain_sets": [
+   "wixqa",
+   "fiqa",
+   "emanual",
+   "scifact",
+   "xquad-es",
+   "tatqa",
+   "techqa",
+   "cosqa"
+  ],
+  "cpu_ms": {
+   "p50": 28.6,
+   "p95": 41.7,
+   "threads": 4,
+   "load_average": 2.4
+  }
+ },
+ "gte-modernbert": {
+  "cpu_ms": {
+   "p50": 26.5,
+   "p95": 40.1,
+   "threads": 4,
+   "load_average": 2.5
+  }
+ },
+ "granite-small": {
+  "cpu_ms": {
+   "p50": 9.1,
+   "p95": 12.3,
+   "threads": 4,
+   "load_average": 2.1
+  },
+  "ndcg@10": {
+   "wixqa": 0.6014,
+   "emanual": 0.8034,
+   "scifact": 0.742,
+   "xquad-es": 0.81,
+   "tatqa": 0.2489,
+   "cosqa": 0.6323,
+   "techqa": 0.6648,
+   "fiqa": 0.3976
+  },
+  "gain_over_gte-base": [
+   0.0111,
+   0.0039,
+   0.0182
+  ],
+  "gain_sets": [
+   "wixqa",
+   "emanual",
+   "scifact",
+   "xquad-es",
+   "tatqa",
+   "cosqa",
+   "techqa",
+   "fiqa"
+  ]
+ },
+ "granite-multilingual": {
+  "cpu_ms": {
+   "p50": 9.2,
+   "p95": 12.1,
+   "threads": 4,
+   "load_average": 1.9
+  },
+  "ndcg@10": {
+   "wixqa": 0.5779,
+   "emanual": 0.8067,
+   "scifact": 0.6739,
+   "xquad-es": 0.9267,
+   "tatqa": 0.244,
+   "cosqa": 0.6069,
+   "techqa": 0.6623
+  },
+  "gain_over_gte-base": [
+   0.0126,
+   0.0045,
+   0.0207
+  ],
+  "gain_sets": [
+   "wixqa",
+   "emanual",
+   "scifact",
+   "xquad-es",
+   "tatqa",
+   "cosqa",
+   "techqa"
+  ]
+ }
+}

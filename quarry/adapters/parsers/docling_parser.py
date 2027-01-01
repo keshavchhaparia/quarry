@@ -17,6 +17,8 @@ import re
 import tempfile
 from pathlib import Path
 
+from ...config import settings
+from ...ingest.figures import marker, to_png
 from ..base import PARSERS, ParsedDoc
 
 log = logging.getLogger("quarry.parser.docling")
@@ -60,6 +62,8 @@ class DoclingParser:
         opts = PdfPipelineOptions()
         opts.do_ocr = ocr
         opts.do_table_structure = True
+        opts.generate_picture_images = True
+        opts.images_scale = settings().figure_scale
         return DocumentConverter(
             format_options={InputFormat.PDF: PdfFormatOption(pipeline_options=opts)})
 
@@ -111,11 +115,12 @@ class DoclingParser:
                              "threshold — treating them as image-only, no OCR",
                              empty, total, 100 * threshold)
 
+            figures, described = _take_figures(doc)
             text = doc.export_to_markdown()
             text = _inline_captions(doc, text)
 
         meta = {"parser": "docling", "ocr_mode": mode, "ocr_used": ocr_used,
-                "chars": len(text)}
+                "chars": len(text), "figures": described}
         meta.update(_assert_sane(text, filename))
 
         return ParsedDoc(
@@ -123,6 +128,7 @@ class DoclingParser:
             native=json.loads(doc.model_dump_json()),
             native_kind="docling_json",
             meta=meta,
+            figures=figures,
         )
 
 
@@ -155,6 +161,35 @@ def _empty_pages(doc) -> tuple[int, int]:
 
     # 20 chars is well below a real page of prose but above a stray page number.
     return sum(1 for n in chars.values() if n < 20), total
+
+
+def _take_figures(doc) -> tuple[dict[int, bytes], list[dict]]:
+    """Move the images out of the document, leaving a marker after each (quarry/ingest/figures.py).
+
+    The marker is a text item, so it reaches the markdown and Docling's own chunkers alike."""
+    from docling_core.types.doc import DocItemLabel
+    cfg = settings()
+    figures, described = {}, []
+    for n, picture in enumerate(doc.pictures):
+        image = picture.get_image(doc)
+        picture.image = None                    # or every image is stored again inside the parse
+        png = image and to_png(image, cfg.figure_min_px, cfg.figure_max_px)
+        if not png:
+            continue
+        figures[n], width, height = png
+        caption = picture.caption_text(doc).strip()
+        described.append({"n": n, "page": picture.prov[0].page_no if picture.prov else None,
+                          "width": width, "height": height, "caption": caption,
+                          "text": _printed_text(doc, picture, skip=caption)[:cfg.figure_max_text]})
+        doc.insert_text(sibling=picture, label=DocItemLabel.TEXT, text=marker(n), after=True)
+    return figures, described
+
+
+def _printed_text(doc, picture, skip: str) -> str:
+    """The labels printed in an image. Docling reads them but its exports leave them out."""
+    items = (child.resolve(doc) for child in picture.children)
+    labels = (getattr(item, "text", "").strip() for item in items)
+    return ", ".join(dict.fromkeys(label for label in labels if label and label != skip))
 
 
 _IMG_PLACEHOLDER = "<!-- image -->"

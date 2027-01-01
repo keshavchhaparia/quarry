@@ -1,0 +1,61 @@
+{
+ "label": "18-fresh",
+ "index": {
+  "chunker": {
+   "name": "recursive",
+   "params": {
+    "max_tokens": 200
+   }
+  }
+ },
+ "request": {},
+ "questions_as": "as asked",
+ "machine": {
+  "cpu": "Apple M5",
+  "cores": 10,
+  "torch_threads": 4
+ },
+ "sets": {
+  "watsonxdocs": {
+   "kind": "product documentation",
+   "chunks": 3735,
+   "questions": 75,
+   "ndcg@10": 0.8557,
+   "recall@5": 0.92,
+   "recall@10": 0.96
+  },
+  "medicalqa": {
+   "kind": "medical",
+   "chunks": 2974,
+   "questions": 683,
+   "ndcg@10": 0.6496,
+   "recall@5": 0.8023,
+   "recall@10": 0.8624
+  },
+  "lobbying": {
+   "kind": "legal",
+   "chunks": 450,
+   "questions": 340,
+   "ndcg@10": 0.9332,
+   "recall@5": 0.9794,
+   "recall@10": 0.9882
+  }
+ },
+ "average": {
+  "ndcg@10": [
+   0.8129,
+   0.7883,
+   0.8358
+  ],
+  "recall@5": [
+   0.9006,
+   0.876,
+   0.9227
+  ],
+  "recall@10": [
+   0.9369,
+   0.9177,
+   0.9531
+  ]
+ }
+}

@@ -1,0 +1,83 @@
+{
+ "label": "13-markdown-before",
+ "index": {
+  "chunker": {
+   "name": "recursive",
+   "params": {
+    "max_tokens": 200
+   }
+  }
+ },
+ "request": {},
+ "questions_as": "as asked",
+ "machine": {
+  "cpu": "Apple M5",
+  "cores": 10,
+  "torch_threads": 4
+ },
+ "sets": {
+  "tatqa": {
+   "kind": "tables",
+   "chunks": 13235,
+   "questions": 992,
+   "ndcg@10": 0.4367,
+   "recall@5": 0.4868,
+   "recall@10": 0.5662,
+   "timings_ms": {
+    "embed": {
+     "p50": 6.0,
+     "p95": 6.5
+    },
+    "query": {
+     "p50": 10.0,
+     "p95": 11.6
+    },
+    "total": {
+     "p50": 16.0,
+     "p95": 17.9
+    }
+   },
+   "load_average": 2.1
+  },
+  "finqa": {
+   "kind": "tables",
+   "chunks": 14566,
+   "questions": 901,
+   "ndcg@10": 0.4605,
+   "recall@5": 0.5316,
+   "recall@10": 0.6273,
+   "timings_ms": {
+    "embed": {
+     "p50": 6.2,
+     "p95": 7.7
+    },
+    "query": {
+     "p50": 11.2,
+     "p95": 13.1
+    },
+    "total": {
+     "p50": 17.4,
+     "p95": 21.0
+    }
+   },
+   "load_average": 2.0
+  }
+ },
+ "average": {
+  "ndcg@10": [
+   0.4486,
+   0.431,
+   0.4661
+  ],
+  "recall@5": [
+   0.5092,
+   0.4884,
+   0.5299
+  ],
+  "recall@10": [
+   0.5967,
+   0.5762,
+   0.6168
+  ]
+ }
+}

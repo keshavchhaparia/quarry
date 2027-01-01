@@ -12,12 +12,16 @@ import logging
 import time
 from datetime import datetime, timezone
 
-from ..adapters.base import CHUNKERS, EMBEDDERS, PARSERS, ParsedDoc
+from ..adapters.base import CHUNKERS, EMBEDDERS, PARSERS, ParsedDoc, RawChunk
+from .ann import build_ann_index, drop_ann_index
 from .enrich import apply_contextual, apply_parent_child
+from .figures import attach
+from .language import choose_embedder, sampled
+from .table_rows import row_texts
 from ..config import settings
 from ..db import conn
 from ..models import vector_table_name
-from ..storage.objects import document_key, parsed_key, store
+from ..storage.objects import document_key, figure_key, parsed_key, store
 
 log = logging.getLogger("quarry.pipeline")
 
@@ -30,7 +34,7 @@ log = logging.getLogger("quarry.pipeline")
 # degenerate index; heading-awareness was added to the recursive chunker and two
 # consecutive rebuilds still produced 0 headings. In each case the config was byte
 # identical, so the build was treated as already done.
-PIPELINE_VERSION = 6
+PIPELINE_VERSION = 10
 
 
 def config_hash(config: dict) -> str:
@@ -112,6 +116,8 @@ def parse_document(document_id: str, parser_name: str | None = None) -> dict:
         store().put(key, json.dumps(
             {"text": parsed.text, "native": parsed.native,
              "native_kind": parsed.native_kind, "meta": parsed.meta}).encode())
+        for n, png in parsed.figures.items():
+            store().put(figure_key(str(doc["collection_id"]), document_id, n), png)
 
         with conn() as c, c.cursor() as cur:
             cur.execute(
@@ -137,6 +143,48 @@ def load_parsed(doc_row: dict) -> ParsedDoc:
 
 
 # --------------------------------------------------------------------------- build
+def build_keyword_postings(cur, index_id: str) -> None:
+    """Score every word of an index's chunks for BM25 (migrations/009_file_names.sql)."""
+    cfg = settings()
+    cur.execute("SELECT build_keyword_postings(%s, %s, %s, %s, %s)",
+                (index_id, cfg.keyword_k1, cfg.keyword_b, cfg.keyword_max_postings, cfg.keyword_name_mentions))
+
+
+def build_index_words(cur, index_id: str) -> None:
+    """List the words an index uses, for spelling correction (migrations/009_file_names.sql)."""
+    cur.execute("SELECT build_index_words(%s)", (index_id,))
+
+
+def backfill_keywords() -> int:
+    """Give indexes built by an older version their keyword scores and word lists. Returns how
+    many builds that took."""
+    return _backfill("keyword_postings", build_keyword_postings) + _backfill("index_words", build_index_words)
+
+
+def _backfill(table: str, build) -> int:
+    """One transaction per index, so an upgrade that is cut off continues where it stopped."""
+    with conn() as c, c.cursor() as cur:
+        cur.execute("SELECT id FROM indexes i WHERE status = 'ready' AND chunk_count > 0 "
+                    f"AND NOT EXISTS (SELECT 1 FROM {table} k WHERE k.index_id = i.id)")
+        missing = [row["id"] for row in cur.fetchall()]
+    for index_id in missing:
+        with conn() as c, c.cursor() as cur:
+            build(cur, index_id)
+            c.commit()
+    return len(missing)
+
+
+def embedding_text(chunk: RawChunk, context: str | None = None, include_heading: bool = True) -> str:
+    """What is embedded for a chunk: its heading path, any generated context, then its content.
+
+    Without the heading, a chunk that is a bare table of temperatures embeds as anonymous numbers
+    and loses to sections that merely mention temperature. This gives most of the benefit of
+    contextual retrieval from structure the document already has, with no model call.
+    """
+    heading = chunk.heading if include_heading else None
+    return "\n\n".join([*(part.strip() for part in (heading, context) if part), chunk.content])
+
+
 def build_index(index_id: str) -> dict:
     """Chunk, enrich and embed every ready document in the collection into this index."""
     t0 = time.perf_counter()
@@ -149,9 +197,8 @@ def build_index(index_id: str) -> dict:
     cfg = idx["config"]
     chunker_cfg = cfg.get("chunker", {"name": "docling_hybrid", "params": {}})
     enrich_cfg = cfg.get("enrich", {})
+    embedder_cfg = cfg.get("embedder", {})
     embedder_name = idx["embedder_name"]
-    dim = idx["embedding_dim"]
-    vtable = vector_table_name(dim)
 
     with conn() as c, c.cursor() as cur:
         cur.execute("UPDATE indexes SET status='building', error=NULL WHERE id=%s", (index_id,))
@@ -167,13 +214,22 @@ def build_index(index_id: str) -> dict:
             raise ValueError("no parsed documents in this collection")
 
         chunker = CHUNKERS.create(chunker_cfg["name"])
+        if embedder_cfg.get("by_language"):
+            with conn() as c, c.cursor() as cur:
+                embedder_name = choose_embedder(cur, embedder_cfg["name"], [load_parsed(d).text for d in sampled(docs)])
+                cur.execute("UPDATE indexes SET embedder_name=%s, embedding_dim=%s WHERE id=%s",
+                            (embedder_name, EMBEDDERS.create(embedder_name).dim, index_id))
+                c.commit()
         embedder = EMBEDDERS.create(embedder_name)
-        if embedder.dim != dim:
+        dim = embedder.dim
+        if not embedder_cfg.get("by_language") and dim != idx["embedding_dim"]:
             raise ValueError(
-                f"embedder '{embedder_name}' has dim {embedder.dim}, index expects {dim}")
+                f"embedder '{embedder_name}' has dim {dim}, index expects {idx['embedding_dim']}")
+        vtable = vector_table_name(dim)
 
-        total_chunks = 0
+        total_chunks = total_vectors = 0
         # Clear any partial build so a retry is clean.
+        drop_ann_index(index_id)
         with conn() as c, c.cursor() as cur:
             cur.execute("DELETE FROM chunks WHERE index_id=%s", (index_id,))
             c.commit()
@@ -192,6 +248,7 @@ def build_index(index_id: str) -> dict:
                 raw_chunks = chunker.chunk(parsed, params)
             if not raw_chunks:
                 continue
+            attach(raw_chunks, parsed.meta.get("figures", []), str(doc["id"]))
 
             contexts = (apply_contextual(raw_chunks, parsed,
                                          enrich_cfg.get("contextual_model", "gpt-4.1-mini"))
@@ -201,31 +258,13 @@ def build_index(index_id: str) -> dict:
             # place of the child that matched. Embedding them would put them in
             # competition with their own children.
             embed_idx = [i for i, rc in enumerate(raw_chunks) if not rc.is_parent]
-            # Prepend the heading breadcrumb before embedding.
-            #
-            # We already EXTRACT the heading and STORE it, but until now never embedded
-            # it — so a chunk that is a bare temperature table embedded as anonymous
-            # numbers, with nothing saying "Battery Charging Conditions". Inspection
-            # confirmed exactly that failure: for "compare storage vs charging
-            # temperature" we returned Switching ON/OFF and paper-roll sections while the
-            # incumbent returned the actual tables, because its chunks are prefixed with
-            # their section path ({H1: Battery, H2: Main Characteristics}).
-            #
-            # This is contextual retrieval's benefit for free: structural metadata we
-            # already have, no LLM pass, no query-time cost.
             include_heading = enrich_cfg.get("heading_prefix", True)
-
-            def _embed_text(i: int) -> str:
-                rc = raw_chunks[i]
-                parts = []
-                if include_heading and rc.heading:
-                    parts.append(rc.heading.strip())
-                if contexts[i]:
-                    parts.append(contexts[i].strip())
-                parts.append(rc.content)
-                return "\n\n".join(parts)
-
-            texts = [_embed_text(i) for i in embed_idx]
+            texts = [embedding_text(raw_chunks[i], contexts[i], include_heading) for i in embed_idx]
+            owners = [(i, 0) for i in embed_idx]            # (chunk, part): 0 is the chunk itself
+            for i in embed_idx:
+                rows = row_texts(raw_chunks[i].content)     # 1, 2, ... are its table rows
+                texts += rows
+                owners += [(i, part) for part in range(1, len(rows) + 1)]
 
             batch = settings().ingest_embed_batch
             vectors = []
@@ -250,15 +289,22 @@ def build_index(index_id: str) -> dict:
                                     (ids[rc.parent_ordinal], cid))
 
                 # vectors only for the chunks we embedded (children, or everything when
-                # parent-child is off)
+                # parent-child is off), and for the table rows in them
                 with cur.copy(
-                    f"COPY {vtable} (chunk_id, index_id, embedding) FROM STDIN"
+                    f"COPY {vtable} (chunk_id, index_id, part, embedding) FROM STDIN"
                 ) as cp:
-                    for pos, vec in zip(embed_idx, vectors):
-                        cp.write_row((ids[pos], index_id,
+                    for (pos, part), vec in zip(owners, vectors):
+                        cp.write_row((ids[pos], index_id, part,
                                       "[" + ",".join(f"{x:.6f}" for x in vec) + "]"))
                 c.commit()
             total_chunks += len(ids)
+            total_vectors += len(vectors)
+
+        with conn() as c, c.cursor() as cur:
+            build_keyword_postings(cur, index_id)
+            build_index_words(cur, index_id)
+            c.commit()
+        build_ann_index(index_id, dim, total_vectors)
 
         elapsed = time.perf_counter() - t0
         with conn() as c, c.cursor() as cur:
@@ -267,6 +313,7 @@ def build_index(index_id: str) -> dict:
                 "build_seconds=%s, built_at=now() WHERE id=%s",
                 (total_chunks, len(docs), elapsed, index_id))
             cur.execute(f"ANALYZE {vtable}")
+            cur.execute("ANALYZE keyword_postings, index_words")
             c.commit()
         return {"index_id": index_id, "chunks": total_chunks, "documents": len(docs),
                 "seconds": round(elapsed, 2)}

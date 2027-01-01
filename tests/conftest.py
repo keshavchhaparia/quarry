@@ -36,6 +36,13 @@ os.environ.setdefault("QUARRY_EMBED_WARM_ON_BOOT", "false")
 
 
 @pytest.fixture(autouse=True)
+def _no_spelling_lookup(monkeypatch):
+    """Correcting a question needs the database. tests/test_spelling.py tests it on its own."""
+    from quarry.retrieval import search
+    monkeypatch.setattr(search, "spelling", types.SimpleNamespace(correct=lambda index_id, question: question))
+
+
+@pytest.fixture(autouse=True)
 def _clear_settings_cache():
     from quarry.config import settings
     settings.cache_clear()

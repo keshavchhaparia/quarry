@@ -1,0 +1,278 @@
+{
+ "found": {
+  "wixqa": {
+   "top 1": 0.46,
+   "top 3": 0.66,
+   "top 5": 0.757,
+   "top 10": 0.86,
+   "top 50": 0.955
+  },
+  "fiqa": {
+   "top 1": 0.375,
+   "top 3": 0.525,
+   "top 5": 0.586,
+   "top 10": 0.67,
+   "top 50": 0.81
+  },
+  "scifact": {
+   "top 1": 0.657,
+   "top 3": 0.787,
+   "top 5": 0.84,
+   "top 10": 0.887,
+   "top 50": 0.957
+  },
+  "emanual": {
+   "top 1": 0.766,
+   "top 3": 0.924,
+   "top 5": 0.958,
+   "top 10": 0.988,
+   "top 50": 1.0
+  },
+  "techqa": {
+   "top 1": 0.575,
+   "top 3": 0.735,
+   "top 5": 0.79,
+   "top 10": 0.864,
+   "top 50": 0.974
+  },
+  "tatqa": {
+   "top 1": 0.237,
+   "top 3": 0.346,
+   "top 5": 0.402,
+   "top 10": 0.487,
+   "top 50": 0.735
+  },
+  "cosqa": {
+   "top 1": 0.406,
+   "top 3": 0.646,
+   "top 5": 0.73,
+   "top 10": 0.834,
+   "top 50": 0.946
+  },
+  "xquad-es": {
+   "top 1": 0.847,
+   "top 3": 0.946,
+   "top 5": 0.958,
+   "top 10": 0.973,
+   "top 50": 0.995
+  }
+ },
+ "unanswered": {
+  "wixqa": {
+   "similarity, answerable (median)": 0.911,
+   "similarity, other topic (median)": 0.838,
+   "similarity, answer removed (median)": 0.905,
+   "told apart, other topic": 0.969,
+   "told apart, answer removed": 0.57,
+   "threshold that keeps 95%": 0.866,
+   "other topic stopped by it": 0.846,
+   "answer removed stopped by it": 0.062
+  },
+  "emanual": {
+   "similarity, answerable (median)": 0.9,
+   "similarity, other topic (median)": 0.795,
+   "similarity, answer removed (median)": 0.877,
+   "told apart, other topic": 0.995,
+   "told apart, answer removed": 0.653,
+   "threshold that keeps 95%": 0.839,
+   "other topic stopped by it": 0.993,
+   "answer removed stopped by it": 0.116
+  },
+  "techqa": {
+   "similarity, answerable (median)": 0.918,
+   "similarity, other topic (median)": 0.773,
+   "similarity, answer removed (median)": 0.895,
+   "told apart, other topic": 1.0,
+   "told apart, answer removed": 0.67,
+   "threshold that keeps 95%": 0.866,
+   "other topic stopped by it": 1.0,
+   "answer removed stopped by it": 0.147
+  },
+  "scifact": {
+   "similarity, answerable (median)": 0.899,
+   "similarity, other topic (median)": 0.769,
+   "similarity, answer removed (median)": 0.869,
+   "told apart, other topic": 0.999,
+   "told apart, answer removed": 0.737,
+   "threshold that keeps 95%": 0.836,
+   "other topic stopped by it": 0.998,
+   "answer removed stopped by it": 0.097
+  },
+  "cosqa": {
+   "similarity, answerable (median)": 0.905,
+   "similarity, other topic (median)": 0.785,
+   "similarity, answer removed (median)": 0.897,
+   "told apart, other topic": 1.0,
+   "told apart, answer removed": 0.621,
+   "threshold that keeps 95%": 0.873,
+   "other topic stopped by it": 1.0,
+   "answer removed stopped by it": 0.108
+  },
+  "tatqa": {
+   "similarity, answerable (median)": 0.923,
+   "similarity, other topic (median)": 0.817,
+   "similarity, answer removed (median)": 0.92,
+   "told apart, other topic": 0.995,
+   "told apart, answer removed": 0.55,
+   "threshold that keeps 95%": 0.875,
+   "other topic stopped by it": 0.993,
+   "answer removed stopped by it": 0.08
+  }
+ },
+ "messy": {
+  "scifact": {
+   "as asked": 0.7675,
+   "typos": 0.7495,
+   "heavy typos": 0.607,
+   "spoken": 0.7326,
+   "filler": 0.7403,
+   "3 keywords": 0.4182
+  },
+  "wixqa": {
+   "as asked": 0.6418,
+   "typos": 0.566,
+   "heavy typos": 0.3646,
+   "spoken": 0.6437,
+   "filler": 0.623,
+   "3 keywords": 0.3323
+  },
+  "xquad-es": {
+   "as asked": 0.9101,
+   "typos": 0.8741,
+   "heavy typos": 0.7567,
+   "spoken": 0.8883,
+   "filler": 0.8988,
+   "3 keywords": 0.7559
+  },
+  "cosqa": {
+   "as asked": 0.6097,
+   "typos": 0.4943,
+   "heavy typos": 0.3263,
+   "spoken": 0.6131,
+   "filler": 0.5992,
+   "3 keywords": 0.3329
+  },
+  "techqa": {
+   "as asked": 0.6774,
+   "typos": 0.6679,
+   "heavy typos": 0.639,
+   "spoken": 0.651,
+   "filler": 0.6691,
+   "3 keywords": 0.2291
+  },
+  "emanual": {
+   "as asked": 0.8696,
+   "typos": 0.8226,
+   "heavy typos": 0.6563,
+   "spoken": 0.8638,
+   "filler": 0.8504,
+   "3 keywords": 0.7821
+  },
+  "fiqa": {
+   "as asked": 0.3827,
+   "typos": 0.3171,
+   "heavy typos": 0.1886,
+   "spoken": 0.3752,
+   "filler": 0.3283,
+   "3 keywords": 0.1681
+  },
+  "tatqa": {
+   "as asked": 0.2575,
+   "typos": 0.2321,
+   "heavy typos": 0.1352,
+   "spoken": 0.273,
+   "filler": 0.2389,
+   "3 keywords": 0.1768
+  }
+ },
+ "spelling": {
+  "scifact": {
+   "as asked": 0.7675,
+   "as asked, word pieces": 0.7761,
+   "as asked, corrected": 0.7683,
+   "typos": 0.7495,
+   "typos, word pieces": 0.757,
+   "typos, corrected": 0.7593,
+   "heavy typos": 0.607,
+   "heavy typos, word pieces": 0.6365,
+   "heavy typos, corrected": 0.727
+  },
+  "wixqa": {
+   "as asked": 0.6418,
+   "as asked, word pieces": 0.6366,
+   "as asked, corrected": 0.6427,
+   "typos": 0.566,
+   "typos, word pieces": 0.558,
+   "typos, corrected": 0.6179,
+   "heavy typos": 0.3646,
+   "heavy typos, word pieces": 0.3857,
+   "heavy typos, corrected": 0.578
+  },
+  "cosqa": {
+   "as asked": 0.6097,
+   "as asked, word pieces": 0.5953,
+   "as asked, corrected": 0.6077,
+   "typos": 0.4943,
+   "typos, word pieces": 0.5013,
+   "typos, corrected": 0.5837,
+   "heavy typos": 0.3263,
+   "heavy typos, word pieces": 0.3363,
+   "heavy typos, corrected": 0.4961
+  },
+  "xquad-es": {
+   "as asked": 0.9101,
+   "as asked, word pieces": 0.9249,
+   "as asked, corrected": 0.9103,
+   "typos": 0.8741,
+   "typos, word pieces": 0.895,
+   "typos, corrected": 0.8895,
+   "heavy typos": 0.7567,
+   "heavy typos, word pieces": 0.7994,
+   "heavy typos, corrected": 0.8431
+  },
+  "techqa": {
+   "as asked": 0.6774,
+   "as asked, word pieces": 0.6866,
+   "as asked, corrected": 0.6775,
+   "typos": 0.6679,
+   "typos, word pieces": 0.6724,
+   "typos, corrected": 0.6683,
+   "heavy typos": 0.639,
+   "heavy typos, word pieces": 0.6431,
+   "heavy typos, corrected": 0.6612
+  },
+  "emanual": {
+   "as asked": 0.8696,
+   "as asked, word pieces": 0.8725,
+   "as asked, corrected": 0.8681,
+   "typos": 0.8226,
+   "typos, word pieces": 0.8255,
+   "typos, corrected": 0.8549,
+   "heavy typos": 0.6563,
+   "heavy typos, word pieces": 0.6871,
+   "heavy typos, corrected": 0.7991
+  },
+  "tatqa": {
+   "as asked": 0.2575,
+   "as asked, word pieces": 0.3051,
+   "as asked, corrected": 0.2575,
+   "typos": 0.2321,
+   "typos, word pieces": 0.2626,
+   "typos, corrected": 0.2595,
+   "heavy typos": 0.1352,
+   "heavy typos, word pieces": 0.1511,
+   "heavy typos, corrected": 0.2461
+  },
+  "fiqa": {
+   "as asked": 0.3827,
+   "as asked, word pieces": 0.3641,
+   "as asked, corrected": 0.3827,
+   "typos": 0.3171,
+   "typos, word pieces": 0.313,
+   "typos, corrected": 0.358,
+   "heavy typos": 0.1886,
+   "heavy typos, word pieces": 0.1923,
+   "heavy typos, corrected": 0.3261
+  }
+ }
+}

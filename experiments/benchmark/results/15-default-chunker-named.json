@@ -1,0 +1,64 @@
+{
+ "label": "15-default-chunker-named",
+ "index": {
+  "chunker": {
+   "name": "docling_hybrid",
+   "params": {
+    "max_tokens": 160
+   }
+  }
+ },
+ "request": {},
+ "questions_as": "as asked",
+ "machine": {
+  "cpu": "Apple M5",
+  "cores": 10,
+  "torch_threads": 4
+ },
+ "sets": {
+  "named-tatdqa": {
+   "kind": "tables, company named",
+   "chunks": 13271,
+   "questions": 946,
+   "ndcg@10": 0.6697,
+   "recall@5": 0.8055,
+   "recall@10": 0.8964,
+   "load_average": 2.8
+  },
+  "named-finqa": {
+   "kind": "tables, company named",
+   "chunks": 15292,
+   "questions": 920,
+   "ndcg@10": 0.6984,
+   "recall@5": 0.8391,
+   "recall@10": 0.9337,
+   "load_average": 2.8
+  },
+  "named-convfinqa": {
+   "kind": "tables, company named",
+   "chunks": 9798,
+   "questions": 864,
+   "ndcg@10": 0.7297,
+   "recall@5": 0.8611,
+   "recall@10": 0.9375,
+   "load_average": 2.7
+  }
+ },
+ "average": {
+  "ndcg@10": [
+   0.6993,
+   0.6869,
+   0.7117
+  ],
+  "recall@5": [
+   0.8352,
+   0.8211,
+   0.8492
+  ],
+  "recall@10": [
+   0.9225,
+   0.9123,
+   0.9323
+  ]
+ }
+}
