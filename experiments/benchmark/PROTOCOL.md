@@ -140,3 +140,27 @@ of them are in `ideas.py`, with every score in `results/ideas-tune.json`.
   a table whose rows beat the sections they name; such tables are now skipped. On four small synthetic
   knowledge bases rows pushed some prose down, so a row now has 0.02 taken off its cosine.
 - **Held-out sets have now been scored six times.**
+
+## Sixth round (2027-01-01): file names
+
+- **Three new sets, kept apart from the averages** (`--sets named`): T2-RAGBench's TAT-DQA, FinQA and ConvFinQA.
+  Their questions name the company. Its file name is made from the company and year in the dataset, so this
+  measures what a well-named file is worth, and not files with poor names.
+- **Chosen on TAT-DQA:** the name's words in keyword search, added up to 12 times, as a minimum, or only where
+  the chunk lacks them. "Only where lacking, 5 times" did as well as any at that strength and was the only form that cost nothing
+  on SciFact and WixQA, with their titles as file names. It was fixed before the other two sets were scored.
+- **Result through the service:**
+
+  | Questions that name the company | top 5 before | top 5 now | nDCG@10 before | now | change (95% interval) |
+  |---|---|---|---|---|---|
+  | TAT-DQA | 64% | **79%** | 0.545 | **0.675** | +0.130 (+0.116 to +0.144) |
+  | FinQA | 74% | **82%** | 0.638 | **0.694** | +0.056 (+0.047 to +0.065) |
+  | ConvFinQA | 79% | **87%** | 0.662 | **0.736** | +0.074 (+0.063 to +0.085) |
+
+- **TAT-DQA was scored on two samples** of 946 questions, because blank questions were first left in. The top 5
+  share was 66% before and 81% after on the first, and 64% and 79% on the second, which is the one reported.
+- **Names in the vectors were rejected** on four small synthetic knowledge bases: the right answer came first for
+  62.7% of 268 questions, not 65.7%. In keyword search nothing changed there, and made-up names like "scan 0412 final v2"
+  cost one question at most.
+- **The fourteen other sets cannot show harm,** because the benchmark gives their files numbers for names. They
+  were run to check that nothing breaks.

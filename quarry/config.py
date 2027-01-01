@@ -80,6 +80,9 @@ class Settings(BaseSettings):
     # Chunks kept per word, best first. Bounds the cost of a common word at any index size; 2,000
     # scored the same as keeping all of them on indexes of 12,000 and 17,000 chunks.
     keyword_max_postings: int = 2000
+    # A chunk gets each word of its file's name that it lacks, as if it used the word this often. More
+    # still helped a little (12 found another 1% of answers), but lengthens every chunk.
+    keyword_name_mentions: int = 5
 
     # correcting misspelt questions (retrieval/spelling.py)
     spelling_min_length: int = 5         # shorter words are never changed

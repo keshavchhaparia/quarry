@@ -56,7 +56,7 @@ def upload(client, name, docs):
     documents: dict[str, list[str]] = {}
     for i in range(0, len(docs), UPLOAD_BATCH):
         batch = docs[i:i + UPLOAD_BATCH]
-        files = [("files", (f"{n}.md", as_markdown(d).encode(),
+        files = [("files", (f"{d.get('file', n)}.md", as_markdown(d).encode(),
                             "text/markdown")) for n, d in enumerate(batch, i)]
         response = client.post(f"/v1/collections/{kb_id}/documents", files=files)
         response.raise_for_status()

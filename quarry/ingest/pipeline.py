@@ -33,7 +33,7 @@ log = logging.getLogger("quarry.pipeline")
 # degenerate index; heading-awareness was added to the recursive chunker and two
 # consecutive rebuilds still produced 0 headings. In each case the config was byte
 # identical, so the build was treated as already done.
-PIPELINE_VERSION = 8
+PIPELINE_VERSION = 9
 
 
 def config_hash(config: dict) -> str:
@@ -143,14 +143,14 @@ def load_parsed(doc_row: dict) -> ParsedDoc:
 
 # --------------------------------------------------------------------------- build
 def build_keyword_postings(cur, index_id: str) -> None:
-    """Score every word of an index's chunks for BM25 (migrations/004_keyword_postings.sql)."""
+    """Score every word of an index's chunks for BM25 (migrations/009_file_names.sql)."""
     cfg = settings()
-    cur.execute("SELECT build_keyword_postings(%s, %s, %s, %s)",
-                (index_id, cfg.keyword_k1, cfg.keyword_b, cfg.keyword_max_postings))
+    cur.execute("SELECT build_keyword_postings(%s, %s, %s, %s, %s)",
+                (index_id, cfg.keyword_k1, cfg.keyword_b, cfg.keyword_max_postings, cfg.keyword_name_mentions))
 
 
 def build_index_words(cur, index_id: str) -> None:
-    """List the words an index uses, for spelling correction (migrations/006_index_words.sql)."""
+    """List the words an index uses, for spelling correction (migrations/009_file_names.sql)."""
     cur.execute("SELECT build_index_words(%s)", (index_id,))
 
 

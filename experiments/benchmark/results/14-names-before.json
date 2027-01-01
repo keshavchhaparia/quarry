@@ -1,0 +1,106 @@
+{
+ "label": "14-names-before",
+ "index": {
+  "chunker": {
+   "name": "recursive",
+   "params": {
+    "max_tokens": 200
+   }
+  }
+ },
+ "request": {},
+ "questions_as": "as asked",
+ "machine": {
+  "cpu": "Apple M5",
+  "cores": 10,
+  "torch_threads": 4
+ },
+ "sets": {
+  "named-tatdqa": {
+   "kind": "tables, company named",
+   "chunks": 10685,
+   "questions": 946,
+   "ndcg@10": 0.5451,
+   "recall@5": 0.6385,
+   "recall@10": 0.7505,
+   "timings_ms": {
+    "embed": {
+     "p50": 7.0,
+     "p95": 8.6
+    },
+    "query": {
+     "p50": 20.8,
+     "p95": 23.3
+    },
+    "total": {
+     "p50": 28.1,
+     "p95": 31.5
+    }
+   },
+   "load_average": 3.3
+  },
+  "named-finqa": {
+   "kind": "tables, company named",
+   "chunks": 12219,
+   "questions": 920,
+   "ndcg@10": 0.638,
+   "recall@5": 0.7413,
+   "recall@10": 0.8457,
+   "timings_ms": {
+    "embed": {
+     "p50": 7.3,
+     "p95": 9.2
+    },
+    "query": {
+     "p50": 9.8,
+     "p95": 12.6
+    },
+    "total": {
+     "p50": 17.1,
+     "p95": 20.9
+    }
+   },
+   "load_average": 3.1
+  },
+  "named-convfinqa": {
+   "kind": "tables, company named",
+   "chunks": 7849,
+   "questions": 864,
+   "ndcg@10": 0.6623,
+   "recall@5": 0.794,
+   "recall@10": 0.8808,
+   "timings_ms": {
+    "embed": {
+     "p50": 6.3,
+     "p95": 7.9
+    },
+    "query": {
+     "p50": 9.9,
+     "p95": 11.4
+    },
+    "total": {
+     "p50": 16.4,
+     "p95": 19.2
+    }
+   },
+   "load_average": 3.5
+  }
+ },
+ "average": {
+  "ndcg@10": [
+   0.6152,
+   0.6009,
+   0.6292
+  ],
+  "recall@5": [
+   0.7246,
+   0.7075,
+   0.7407
+  ],
+  "recall@10": [
+   0.8257,
+   0.811,
+   0.8397
+  ]
+ }
+}

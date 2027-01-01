@@ -121,11 +121,11 @@ class Dataset:
     def dense(self):
         """Cosine of every question with every chunk, or with a row of its table if that is nearer."""
         cosines = self.question_vectors @ self.matrix.T
-        owners, rows = zip(*[(n, row) for n, text in enumerate(self.texts) for row in row_texts(text)] or [((), ())])
-        if rows:
-            owners = np.array(owners)
+        rows = [row_texts(text) for text in self.texts]
+        owners = np.repeat(np.arange(len(rows)), [len(r) for r in rows])
+        if len(owners):
             first = np.flatnonzero(np.r_[True, owners[1:] != owners[:-1]])
-            nearest = np.maximum.reduceat(self.question_vectors @ self.vectors(self.embedder, rows).T, first, axis=1) - ROW_HANDICAP
+            nearest = np.maximum.reduceat(self.question_vectors @ self.vectors(self.embedder, sum(rows, [])).T, first, axis=1) - ROW_HANDICAP
             cosines[:, owners[first]] = np.maximum(cosines[:, owners[first]], nearest)
         return cosines
 

@@ -91,6 +91,10 @@ A chunk is ranked by whichever of its vectors is nearest to the question. It wor
 the way Docling writes them, and tables of contents are skipped. There is nothing to set. An index built by an
 older version gets row vectors when it is rebuilt.
 
+**File names.** A page of a report seldom says whose report it is, but its file is called `acme-corp_2019.pdf`. So
+the words of a document's file name can be found by keyword in all of its chunks. A word the chunk already has is
+not counted again, and a name that is only a number is ignored. Upload files with names that say what they are.
+
 **Spelling.** A word that no document has cannot match a keyword. If the documents use exactly one slip
 away from it (a letter missing, added, changed or swapped), the question is searched with that word, and
 the response says so in `corrected_query`. Words the documents know, words under five letters, and
@@ -166,6 +170,20 @@ the "before" and "accurate" columns still are. They are now written as Markdown 
 parsers produce. That alone moved TAT-QA from 0.430 to 0.437 and FinQA from 0.447 to 0.461. Table rows did the
 rest, for 4 ms more per question on TAT-QA.
 
+**Questions that name their document.** TAT-QA and FinQA seldom say which company a question is about, so many
+tables fit it. [T2-RAGBench](https://huggingface.co/datasets/G4KMU/t2-ragbench) (CC BY 4.0) rewrote such questions
+to name the company, and gives the company and year of each page, which we use as its file name. Top 5 is the share
+of questions whose page is among the first five results. Through the service, fast mode:
+
+| Questions that name the company | top 5 before | top 5 now | nDCG@10 before | now | change (95% interval) |
+|---|---|---|---|---|---|
+| TAT-DQA | 64% | **79%** | 0.545 | **0.675** | +0.130 (+0.116 to +0.144) |
+| FinQA | 74% | **82%** | 0.638 | **0.694** | +0.056 (+0.047 to +0.065) |
+| ConvFinQA | 79% | **87%** | 0.662 | **0.736** | +0.074 (+0.063 to +0.085) |
+
+The method was chosen on TAT-DQA; the other two were scored once it was fixed. All three come from the same
+reports as TAT-QA and FinQA, and an LLM rewrote the questions.
+
 - **Fast mode** (the default, no reranker) went from 0.561 to 0.727 on the held-out sets: +0.165, 95% interval +0.156 to
   +0.175. Products are the only kind that lost, by 0.011, which is within the noise.
 - **Accurate mode** was measured before word pairs and not since. It then added 0.091 (+0.085 to +0.098)
@@ -189,7 +207,7 @@ rest, for 4 ms more per question on TAT-QA.
 | Kind of data | What happens | What helps |
 |---|---|---|
 | Languages other than English | The default model is trained on English. Hindi scores 0.594 | Set the index's embedder to `granite-multilingual`: Hindi 0.938 |
-| Tables | Questions often leave out the company or the year, and rows look alike. The right table is in the top five for 65% of TAT-QA questions, offline. In 28 of 50 misses read by hand, another company's table there answered the question as worded | Name the company, product or report in the question, or filter by it. Built in: word pairs (0.307 to 0.359 on TAT-QA), leaving numbers out of a chunk's length (to 0.377), counting pairs for more in tables (to 0.430), and a vector per row (to 0.492). The `qwen3-0.6b` embedder, offline: top five for 68%, but it is slow on a CPU |
+| Tables | Questions often leave out the company or the year, and rows look alike. The right table is in the top five for 65% of TAT-QA questions, offline. In 28 of 50 misses read by hand, another company's table there answered the question as worded | Name the company, product or report in the question and in the file name: top five for 79 to 87%, through the service. Or filter by it. Built in: word pairs (0.307 to 0.359 on TAT-QA), leaving numbers out of a chunk's length (to 0.377), counting pairs for more in tables (to 0.430), and a vector per row (to 0.492). The `qwen3-0.6b` embedder, offline: top five for 68%, but it is slow on a CPU |
 | Forum questions | The question and the answer use different words. A fifth of the right answers are not in the first 50 | Accurate mode, a little |
 | Long meeting transcripts | A question is about a whole meeting, and the index holds 200-token pieces of it | Accurate mode: 0.612 to 0.748, before word pairs |
 | Short product searches | Keywords add little, and the new embedder is slightly worse than gte-base | Accurate mode: 0.750 to 0.774, before word pairs |
@@ -507,6 +525,7 @@ All configuration is environment-driven. See [`.env.example`](.env.example) for 
 | `QUARRY_FIGURE_MAX_TEXT` | `1000` | Characters of printed labels kept per image. |
 | `QUARRY_KEYWORD_B` | `0.75` | BM25: how much long chunks are marked down. Numbers do not count towards length, or every table would look long. Applied when an index is built. |
 | `QUARRY_KEYWORD_MAX_POSTINGS` | `2000` | Chunks kept per word, best first. Bounds the cost of a common word at any index size. |
+| `QUARRY_KEYWORD_NAME_MENTIONS` | `5` | A chunk gets each word of its file's name that it lacks, counted this many times. Applied when an index is built. |
 | `QUARRY_ANN_MIN_CHUNKS` | `50000` | An index with at least this many vectors (one per chunk, and one per table row) gets an approximate (HNSW) vector index when it is built. Smaller ones are searched exactly. |
 | `QUARRY_SPELLING_MIN_LENGTH` | `5` | Shorter words are never corrected. |
 | `QUARRY_SPELLING_MIN_SEEN` | `5` | A correction must appear at least this often in the index. |
@@ -638,7 +657,7 @@ These are fail-safe guards learned from production incidents.
   vectors stay valid, but `similarity` values change, so check any threshold on such an index.
 - **`similarity` can be higher for chunks with a table** once an index has table rows: it is then the nearest
   row's cosine, less 0.02.
-- **To get images and table rows, build a new index.** Images also need the file uploaded
+- **To get images, table rows and searchable file names, build a new index.** Images also need the file uploaded
   again: an unchanged file is parsed again if an older version parsed it.
 - **The reranker stays off.** Upgrading does not turn it on.
 - **Going back:** the older code runs on the new schema. But it returns a chunk more than once from an

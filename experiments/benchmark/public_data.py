@@ -1,7 +1,7 @@
 """Public datasets for the benchmark: where they come from, their licence, and why each is here.
 
 Every loader returns (documents, questions):
-  documents  [{"id", "title", "text"}]
+  documents  [{"id", "title", "text"}], and "file", a file name without extension, where the set has one
   questions  [{"id", "text", "gold": {document id: grade}, "exclude": [document ids]}]
 Files are downloaded once, at a fixed revision, into $QUARRY_BENCH_CACHE/data/<name>.
 """
@@ -150,11 +150,24 @@ def load_longembed(folder):
     return docs, questions
 
 
+def load_t2ragbench(folder):
+    """Questions that name the company, about report pages that often do not. The file name is made of the
+    company and the year the dataset gives for each page."""
+    docs, questions = {}, []
+    for path in sorted(folder.glob("*.jsonl")):
+        for r in read_jsonl(path):
+            docs.setdefault(r["context_id"], {"id": r["context_id"], "title": "", "text": r["context"],
+                                              "file": f"{r['company_name']}_{r['report_year']}"})
+            if r["question"].strip():            # a few are blank
+                questions.append({"id": r["id"], "text": r["question"], "gold": {r["context_id"]: 1}})
+    return list(docs.values()), questions
+
+
 # --------------------------------------------------------------------------------- specs
 @dataclass(frozen=True)
 class Spec:
     kind: str           # the kind of data, as reported
-    role: str           # "tune" or "heldout"
+    role: str           # "tune", "heldout", or "named": its own test, not part of the averages
     why: str
     licence: str
     repo: str
@@ -239,11 +252,31 @@ SPECS |= {
 }
 
 
+T2RAGBENCH = ("G4KMU/t2-ragbench", "adf7fe1541ac37351ce1142544d8e3b43010ed92")
+
+
+def t2ragbench_files(name):
+    return {f"{s}.jsonl": f"data/{name}/{s}/metadata.jsonl" for s in ("train", "dev", "test")}
+
+
+SPECS |= {
+    "named-tatdqa": Spec(
+        "tables, company named", "named", "questions that name the company, which only the file name has",
+        "CC BY 4.0", *T2RAGBENCH, t2ragbench_files("TAT-DQA"), load_t2ragbench),
+    "named-finqa": Spec(
+        "tables, company named", "named", "the same for pages of older annual reports",
+        "CC BY 4.0", *T2RAGBENCH, t2ragbench_files("FinQA"), load_t2ragbench),
+    "named-convfinqa": Spec(
+        "tables, company named", "named", "other questions, partly about the same reports as named-finqa",
+        "CC BY 4.0", *T2RAGBENCH, {"turn_0.jsonl": "data/ConvFinQA/turn_0.jsonl"}, load_t2ragbench),
+}
+
+
 def names(selection: str) -> list[str]:
-    """"tune", "heldout", "all", or a comma-separated list of set names."""
+    """"tune", "heldout", "all" (both of those), "named", or a comma-separated list of set names."""
     if selection == "all":
-        return list(SPECS)
-    if selection in ("tune", "heldout"):
+        return names("tune") + names("heldout")
+    if selection in ("tune", "heldout", "named"):
         return [n for n, s in SPECS.items() if s.role == selection]
     chosen = selection.split(",")
     unknown = [n for n in chosen if n not in SPECS]
@@ -281,11 +314,11 @@ def merge_copies(docs, questions):
     """Keep one of each group of identical documents: a copy of the right answer is just as right."""
     first, kept = {}, []
     for d in docs:
-        key = (d["title"], d["text"])
+        key = (d["title"], d["text"], d.get("file"))
         if key not in first:
             first[key] = d["id"]
             kept.append(d)
-    name = {d["id"]: first[d["title"], d["text"]] for d in docs}
+    name = {d["id"]: first[d["title"], d["text"], d.get("file")] for d in docs}
     for q in questions:
         gold = {}
         for doc, grade in q["gold"].items():
